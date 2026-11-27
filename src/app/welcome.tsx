@@ -60,7 +60,7 @@ export default function Welcome() {
             {error}
           </Text>
         ) : null}
-        <Text style={s.fine}>The app only reads. To change a slate, open it on the web.</Text>
+        <Text style={s.fine}>The app views slates and adds your photos. To change anything else, open the slate on the web.</Text>
       </View>
     </SafeAreaView>
   )

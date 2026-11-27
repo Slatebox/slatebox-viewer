@@ -37,7 +37,7 @@ export default function AccountSheet() {
       >
         <Text style={{ color: t.danger, fontSize: 17 }}>Sign out</Text>
       </Pressable>
-      <Text style={[s.fine, { color: t.muted }]}>Signing out removes the slates saved on this phone for this account. The app only reads: it can’t change, share or delete a slate.</Text>
+      <Text style={[s.fine, { color: t.muted }]}>Signing out removes the slates saved on this phone for this account. Besides adding your photos, the app can’t change, share or delete a slate.</Text>
     </ScrollView>
   )
 }

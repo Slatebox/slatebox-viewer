@@ -41,7 +41,7 @@ appId: com.slatebox.viewer
     timeout: 60000
 - runFlow:
     when:
-      visible: "Sign in to connect Slatebox viewer"
+      visible: "Sign in to connect Slatebox.*"
     file: sign-in-on-web.yaml
 - extendedWaitUntil:
     visible: "Allow"

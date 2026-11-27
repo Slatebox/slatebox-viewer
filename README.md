@@ -128,6 +128,41 @@ On Android, a DOM component's new props never reach its web view (Expo SDK 58 re
 `injectJavaScript`), so the slate canvas reads toolbar commands and newer copies of the slate from a mailbox
 through the Expo modules bridge instead (`src/lib/mailbox.ts`).
 
+## Store builds
+
+`eas.json` has three profiles. Build numbers are kept by EAS (`appVersionSource: remote`); `production` raises them
+on every build. `app.config.js` holds the store version (`1.0.0`) and the build numbers local builds use.
+
+| Profile | iOS | Android |
+| --- | --- | --- |
+| `development` | Debug build for the simulator | Debug APK |
+| `preview` | Internal (ad hoc) build | Release APK |
+| `production` | App Store build | Release AAB for Google Play |
+
+```sh
+npx eas-cli login          # once, as the Expo account owner
+npx eas-cli init           # once: makes the EAS project; put the projectId it prints in app.config.js (extra.eas)
+npx eas-cli build --profile production --platform android    # or ios, or all
+```
+
+**A signed release without EAS.** The Play upload key lives outside the repo. Give Gradle the path to its
+`keystore.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`) and the release build is signed
+with it (`plugins/with-upload-signing.js`); without it, release builds use the debug key.
+
+```sh
+npx expo prebuild --platform android
+cd android && ./gradlew bundleRelease assembleRelease -PSLATEBOX_UPLOAD_PROPERTIES=/private/path/keystore.properties
+```
+
+**Permissions.** iOS asks for the camera and the photo library only, with the privacy manifest in
+`app.config.js` (`ios.privacyManifests`). Android asks only for the camera; choosing a photo uses the system
+photo picker. Location, the microphone, all-media access and biometrics are blocked in the manifest.
+
+**Android App Links.** The app claims `https://app.slatebox.com/canvas/*` and `/present/*` (`autoVerify`). They open
+in the app once the server's `/.well-known/assetlinks.json` names the signing certificates: set
+`settings.mobile.android.package` to `com.slatebox.viewer` and `settings.mobile.android.sha256` to the upload key's
+and Play App Signing key's SHA-256 fingerprints (`web/app/server/mobile/app-links.mjs` in the app repo serves it).
+
 ## Not yet
 
 - **Universal links** need the Apple team ID in the server's `settings.mobile.ios.appIds`. Until then, links

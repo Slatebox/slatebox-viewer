@@ -1,6 +1,6 @@
 {
   "name": "slatebox-viewer",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Slatebox for iOS and Android: view, present, share, and add photos to your team's slates.",
   "license": "MIT",
   "private": true,
