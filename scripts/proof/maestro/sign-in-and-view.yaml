@@ -36,7 +36,7 @@ appId: com.slatebox.viewer
 # Signed out on the web: sign in first (skipped when the browser already has a sign-in).
 - runFlow:
     when:
-      visible: "Sign in to connect Slatebox viewer"
+      visible: "Sign in to connect Slatebox.*"
     file: sign-in-on-web.yaml
 - extendedWaitUntil:
     visible: "Allow"

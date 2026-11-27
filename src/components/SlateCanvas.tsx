@@ -11,7 +11,6 @@ import { createDeckPlayer, splitDeck, type Box, type DeckPlayer } from '../lib/d
 
 export type CanvasCommand = MailCommand
 export type CanvasStep = { presenting: boolean; step: number; total: number }
-export type { CanvasPoint }
 
 export default function SlateCanvas({
   slateKey,
