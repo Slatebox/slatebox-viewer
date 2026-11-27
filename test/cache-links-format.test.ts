@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createCache, namespaceFor, type FileStore } from '../src/lib/cache'
 import { relativeTime, sectionsByAge } from '../src/lib/format'
-import { parseSlateLink, shareUrl } from '../src/lib/links'
+import { deleteAccountUrl, parseSlateLink, shareUrl } from '../src/lib/links'
 import { readOnlyDocument, viewerSlateOptions } from '../src/lib/readonly'
 
 const memoryStore = (): FileStore & { files: Map<string, string> } => {
@@ -120,5 +120,12 @@ describe('read-only document', () => {
     expect(o.allowCollaboration).toBe(false)
     expect(o.showAddNodes).toBe(false)
     expect(o.containerStyle.backgroundColor).toBe('#123')
+  })
+})
+
+describe('account links', () => {
+  it('sends account deletion to the signed-in server\'s Profile page', () => {
+    expect(deleteAccountUrl('https://app.slatebox.com')).toBe('https://app.slatebox.com/profile')
+    expect(deleteAccountUrl('https://slates.example.com:8443')).toBe('https://slates.example.com:8443/profile')
   })
 })

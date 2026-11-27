@@ -31,7 +31,7 @@ module.exports = {
       // The app's privacy manifest. Required-reason APIs are the ones React Native and the Expo
       // modules here use (their own PrivacyInfo.xcprivacy files): settings storage, file dates and
       // free disk space. No tracking. What leaves the phone: the photos a person adds to a slate,
-      // and the account they sign in with (its ID and email address), all for the app's function.
+      // and the account they sign in with (its ID, name and email address), all for the app's function.
       privacyManifests: {
         NSPrivacyTracking: false,
         NSPrivacyTrackingDomains: [],
@@ -49,6 +49,12 @@ module.exports = {
           },
           {
             NSPrivacyCollectedDataType: 'NSPrivacyCollectedDataTypeUserID',
+            NSPrivacyCollectedDataTypeLinked: true,
+            NSPrivacyCollectedDataTypeTracking: false,
+            NSPrivacyCollectedDataTypePurposes: ['NSPrivacyCollectedDataTypePurposeAppFunctionality'],
+          },
+          {
+            NSPrivacyCollectedDataType: 'NSPrivacyCollectedDataTypeName',
             NSPrivacyCollectedDataTypeLinked: true,
             NSPrivacyCollectedDataTypeTracking: false,
             NSPrivacyCollectedDataTypePurposes: ['NSPrivacyCollectedDataTypePurposeAppFunctionality'],

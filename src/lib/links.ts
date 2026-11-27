@@ -45,3 +45,13 @@ export function parseSlateLink(raw: string, scheme: string): SlateLink | null {
 export function shareUrl(origin: string, shareId: string, present = false): string {
   return `${origin}/${present ? 'present' : 'canvas'}/${encodeURIComponent(shareId)}`
 }
+
+// The Account sheet's links. Deleting an account happens on the server the person signed in to
+// (its Profile page has Delete account), so self-hosted servers work too. Support and the privacy
+// policy are Slatebox's own pages. Both stores ask for these inside the app.
+export const SUPPORT_URL = 'https://slatebox.com/support/'
+export const PRIVACY_URL = 'https://slatebox.com/privacy/'
+
+export function deleteAccountUrl(origin: string): string {
+  return new URL('/profile', origin).toString()
+}
