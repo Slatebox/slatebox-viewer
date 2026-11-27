@@ -54,6 +54,19 @@ export type AuthServerMetadata = {
 
 type FetchLike = (url: string, init?: any) => Promise<{ ok: boolean; status: number; json(): Promise<any> }>
 
+/** The photo permission: the app's one write (slates.addPhoto). */
+export const PHOTO_SCOPE = 'slates:add-photo'
+
+/** Whether the server can take photos from the app: it lists the photo permission. */
+export function supportsPhotos(meta: Pick<AuthServerMetadata, 'scopes_supported'> | null | undefined): boolean {
+  return Boolean(meta?.scopes_supported?.includes(PHOTO_SCOPE))
+}
+
+/** The permissions to ask a server for: reading always; photos only from a server that offers them. */
+export function scopesFor(meta: Pick<AuthServerMetadata, 'scopes_supported'> | null | undefined, wanted: readonly string[]): string[] {
+  return wanted.filter((scope) => scope !== PHOTO_SCOPE || supportsPhotos(meta))
+}
+
 /**
  * Checks that an address is a Slatebox server that can sign the viewer in, and returns its OAuth
  * metadata (RFC 8414). The metadata must name the same origin as its issuer and offer PKCE S256

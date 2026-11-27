@@ -6,11 +6,16 @@
 //   node scripts/proof/account.mjs inspect <out.json>  what the viewer's sign-in page shows (no writes)
 //   node scripts/proof/account.mjs edit <out.json> [text]  signs in on the web and renames the first
 //                                                       slate's first note (the live-update proof)
+//   node scripts/proof/account.mjs token <out.json> [scopes]  signs in and runs the app's own sign-in
+//                                                       (PKCE, client slatebox-viewer; scopes default
+//                                                       "slates:read slates:add-photo"), allows it on
+//                                                       the consent page and keeps the tokens in the
+//                                                       account file (never printed)
 //   node scripts/proof/account.mjs delete <out.json>   signs in and removes the account (users.delete)
 //
 // Needs Playwright (PLAYWRIGHT=/path/to/node_modules/playwright, or installed here). Refuses
 // app.slatebox.com: never write to production.
-import { randomBytes, randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 
@@ -85,6 +90,53 @@ try {
     await page.waitForFunction(() => window.slate?.nodes?.allNodes?.length > 0, null, { timeout: 90_000 })
     const saved = await page.evaluate((t) => window.slate.nodes.allNodes.some((n) => (n.v2 ?? n).options.text === t), text)
     console.log(JSON.stringify({ edited: acct.shareIds[0], from: before, to: text, saved }))
+  } else if (cmd === 'token') {
+    const acct = JSON.parse(readFileSync(out, 'utf8'))
+    if (acct.origin !== origin) throw new Error(`The account is on ${acct.origin}; set SLATEBOX_ORIGIN.`)
+    const scopes = process.argv[4] || 'slates:read slates:add-photo'
+    const redirect = 'com.slatebox.viewer://oauth'
+    await page.goto(`${origin}/`)
+    await page.waitForFunction(() => !!window.Meteor, null, { timeout: 60_000 })
+    await page.evaluate(
+      ({ email, password }) => new Promise((resolve, reject) => window.Meteor.loginWithPassword(email, password, (e) => (e ? reject(e) : resolve()))),
+      { email: acct.email, password: acct.password }
+    )
+    const verifier = randomBytes(32).toString('base64url')
+    const challenge = createHash('sha256').update(verifier).digest('base64url')
+    const state = randomBytes(12).toString('base64url')
+    const resource = `${origin}/api/v1/viewer`
+    // The browser is sent back to the app's scheme, which no page opens: catch the address as it leaves.
+    let back = null
+    const seen = (url) => {
+      if (!back && typeof url === 'string' && url.startsWith(redirect)) back = url
+    }
+    await page.route((url) => url.href.startsWith(redirect), (route) => {
+      seen(route.request().url())
+      return route.abort()
+    })
+    page.on('request', (request) => seen(request.url()))
+    page.on('requestfailed', (request) => seen(request.url()))
+    page.on('framenavigated', (frame) => seen(frame.url()))
+    const query = new URLSearchParams({ response_type: 'code', client_id: 'slatebox-viewer', redirect_uri: redirect, scope: scopes, code_challenge: challenge, code_challenge_method: 'S256', state, resource })
+    await page.goto(`${origin}/oauth/authorize?${query}`)
+    await page.getByRole('button', { name: 'Allow' }).click({ timeout: 60_000 })
+    for (let i = 0; i < 100 && !back; i++) await page.waitForTimeout(200)
+    if (!back) throw new Error('The consent page never sent the browser back to the app.')
+    const returned = new URL(back)
+    if (returned.searchParams.get('state') !== state) throw new Error('The sign-in came back with another state.')
+    const code = returned.searchParams.get('code')
+    if (!code) throw new Error(`The sign-in came back without a code (${returned.searchParams.get('error') || 'no error'}).`)
+    const answer = await fetch(`${origin}/oauth/token`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
+      body: new URLSearchParams({ grant_type: 'authorization_code', client_id: 'slatebox-viewer', code, code_verifier: verifier, redirect_uri: redirect, resource }),
+    })
+    const tokens = await answer.json()
+    if (!answer.ok || !tokens.access_token) throw new Error(`The token exchange answered ${answer.status} ${tokens.error || ''}`)
+    acct.viewerTokens = { ...(acct.viewerTokens || {}), [scopes]: { accessToken: tokens.access_token, refreshToken: tokens.refresh_token ?? null, scope: tokens.scope, expiresAt: Date.now() + (tokens.expires_in || 3600) * 1000 } }
+    writeFileSync(out, JSON.stringify(acct, null, 2), { mode: 0o600 })
+    // The token stays in the account file; only what was granted is printed.
+    console.log(JSON.stringify({ token: 'saved', scope: tokens.scope }))
   } else if (cmd === 'delete') {
     const acct = JSON.parse(readFileSync(out, 'utf8'))
     if (acct.origin !== origin) throw new Error(`The account is on ${acct.origin}; set SLATEBOX_ORIGIN.`)

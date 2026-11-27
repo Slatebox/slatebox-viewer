@@ -35,6 +35,14 @@ module.exports = {
       'expo-secure-store',
       'expo-web-browser',
       [
+        'expo-image-picker',
+        {
+          cameraPermission: 'Slatebox uses the camera so you can add photos to your slates.',
+          photosPermission: 'Slatebox opens your photos so you can add one to a slate.',
+          microphonePermission: false,
+        },
+      ],
+      [
         'expo-splash-screen',
         { backgroundColor: '#15181d', image: './assets/images/splash-icon.png', imageWidth: 96 },
       ],

@@ -1,5 +1,5 @@
-// The read API the viewer uses: /api/v1 with a viewer token (account.get, slates.list, slates.get,
-// presentations.get, slates.live). The token is refreshed once, shared by every call waiting on it, when it is about to
+// The API the viewer uses: /api/v1 with a viewer token (account.get, slates.list, slates.get,
+// presentations.get, slates.live), and its one write, slates.addPhoto. The token is refreshed once, shared by every call waiting on it, when it is about to
 // lapse or the server answers 401. Pure: fetch and the token store are passed in.
 import { needsRefresh, OAuthError, type TokenSet } from './oauth'
 import { deckFrom, type Deck } from './deck'
@@ -23,7 +23,12 @@ export type SlateRead = {
   url: string | null
   /** The slate as the engine loads it (include=full). */
   document: any
+  /** Whether the person may edit this slate (and so add photos to it). */
+  canEdit: boolean
 }
+
+/** What adding a photo answers: the new note, the stored photo and the slate's new revision. */
+export type PhotoAdded = { nodeId: string | null; url: string; width: number; height: number; revision: number | null; outcome: 'saved' | 'suggested' }
 
 export type LiveSeat = { wsUrl: string; room: string; token: string; exp: number; role: 'read' }
 
@@ -43,6 +48,14 @@ export class SignedOutError extends Error {
   constructor() {
     super('You were signed out. Sign in again.')
     this.name = 'SignedOutError'
+  }
+}
+
+/** The sign-in on this phone predates photos, or the person left photos off: sign in again and allow them. */
+export class NeedsPhotoPermission extends Error {
+  constructor() {
+    super('To add photos, sign in again and allow photos.')
+    this.name = 'NeedsPhotoPermission'
   }
 }
 
@@ -94,15 +107,23 @@ export function createApi(deps: ApiDeps) {
     return needsRefresh(tokens, now()) ? refreshOnce(tokens) : tokens
   }
 
-  async function call(path: string, query: Record<string, string | number | undefined> = {}): Promise<any> {
+  type CallOptions = { query?: Record<string, string | number | undefined>; method?: 'GET' | 'POST'; body?: unknown; headers?: Record<string, string> }
+
+  async function call(path: string, opts: CallOptions = {}): Promise<any> {
+    const { query = {}, method = 'GET', body: payload, headers = {} } = opts
     const qs = Object.entries(query)
       .filter(([, v]) => v !== undefined && v !== '')
       .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`)
       .join('&')
     const url = `${base}${path}${qs ? `?${qs}` : ''}`
+    const json = payload === undefined ? undefined : JSON.stringify(payload)
     const send = async (tokens: TokenSet) => {
       try {
-        return await deps.fetch(url, { headers: { authorization: `Bearer ${tokens.accessToken}`, accept: 'application/json' } })
+        return await deps.fetch(url, {
+          ...(method !== 'GET' && { method }),
+          headers: { authorization: `Bearer ${tokens.accessToken}`, accept: 'application/json', ...(json !== undefined && { 'content-type': 'application/json' }), ...headers },
+          ...(json !== undefined && { body: json }),
+        })
       } catch {
         throw new OfflineError()
       }
@@ -132,12 +153,12 @@ export function createApi(deps: ApiDeps) {
       return { id: b.id, name: b.name ?? '', email: b.email ?? null, team: b.team ?? null }
     },
     async listSlates(opts: { scope?: 'mine' | 'team'; q?: string; limit?: number } = {}): Promise<SlateSummary[]> {
-      const b = await call('/slates', { scope: opts.scope ?? 'mine', q: opts.q?.trim() || undefined, limit: opts.limit ?? 100 })
+      const b = await call('/slates', { query: { scope: opts.scope ?? 'mine', q: opts.q?.trim() || undefined, limit: opts.limit ?? 100 } })
       return Array.isArray(b?.slates) ? b.slates : []
     },
     async getSlate(shareId: string): Promise<SlateRead> {
       // limit=1: the note list is a page of the read; the engine document comes whole with include=full.
-      const b = await call(`/slates/${enc(shareId)}`, { include: 'full', limit: 1 })
+      const b = await call(`/slates/${enc(shareId)}`, { query: { include: 'full', limit: 1 } })
       if (!b?.document) throw new ApiError(422, 'no_document', 'This slate can’t be shown in the app yet.')
       return {
         shareId,
@@ -145,11 +166,12 @@ export function createApi(deps: ApiDeps) {
         revision: typeof b.revision === 'number' ? b.revision : null,
         url: b.url ?? null,
         document: b.document,
+        canEdit: b.access?.canEdit === true,
       }
     },
     /** The slate's revision alone (one note's id, no document): what live updates poll. */
     async revision(shareId: string): Promise<number | null> {
-      const b = await call(`/slates/${enc(shareId)}`, { limit: 1, fields: 'id' })
+      const b = await call(`/slates/${enc(shareId)}`, { query: { limit: 1, fields: 'id' } })
       return typeof b?.revision === 'number' ? b.revision : null
     },
     /**
@@ -167,6 +189,37 @@ export function createApi(deps: ApiDeps) {
     },
     live(shareId: string): Promise<LiveSeat> {
       return call(`/slates/${enc(shareId)}/live`)
+    },
+    /**
+     * Adds a photo to the slate as a picture note (slates.addPhoto). base64 is the photo (JPEG);
+     * center the middle of the screen in canvas units, when the canvas said where that is. The
+     * idempotency key makes a retry of the same photo add it once.
+     */
+    async addPhoto(shareId: string, input: { base64: string; center?: { x: number; y: number } | null; idempotencyKey: string }): Promise<PhotoAdded> {
+      try {
+        const b = await call(`/slates/${enc(shareId)}/photos`, {
+          method: 'POST',
+          body: { photo: input.base64, ...(input.center && { center: { x: input.center.x, y: input.center.y } }) },
+          headers: { 'idempotency-key': input.idempotencyKey },
+        })
+        return {
+          nodeId: typeof b?.nodeId === 'string' ? b.nodeId : null,
+          url: String(b?.url ?? ''),
+          width: Number(b?.width) || 0,
+          height: Number(b?.height) || 0,
+          revision: typeof b?.revision === 'number' ? b.revision : null,
+          outcome: b?.outcome === 'suggested' ? 'suggested' : 'saved',
+        }
+      } catch (e) {
+        if (!(e instanceof ApiError)) throw e
+        // A sign-in without the photo permission (an older one, or photos left off).
+        if (e.status === 403 && e.code === 'insufficient_scope') throw new NeedsPhotoPermission()
+        if (e.status === 403 || e.status === 404) throw new ApiError(e.status, e.code, 'You can’t edit this slate.')
+        if (e.status === 413) throw new ApiError(413, e.code, 'Photos must be under 8 MB.')
+        if (e.status === 415) throw new ApiError(415, e.code, 'Send a JPEG, PNG or WebP photo.')
+        if (e.status === 429) throw new ApiError(429, e.code, 'You’ve added a lot of photos this hour. Try again later.')
+        throw e
+      }
     },
   }
 }

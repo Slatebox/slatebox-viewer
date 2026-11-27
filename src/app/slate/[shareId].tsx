@@ -1,12 +1,16 @@
-// One slate, read-only. The saved copy shows at once when there is one; the server's copy replaces
-// it when it arrives, and is kept for offline viewing. While it is open it stays live: an edit on
-// the web redraws it in place (src/lib/live.ts). Native toolbar: fit, present, step through, share.
+// One slate. The saved copy shows at once when there is one; the server's copy replaces it when it
+// arrives, and is kept for offline viewing. While it is open it stays live: an edit on the web redraws
+// it in place (src/lib/live.ts). Native toolbar: fit, add a photo (on a slate the person may edit),
+// present, step through, share. Adding a photo is the app's one write: it lands at the middle of the
+// screen as a picture note, and every open copy of the slate draws it.
 import { router, Stack, useLocalSearchParams } from 'expo-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, AppState, Pressable, Share, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Alert, AppState, Pressable, Share, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import SlateCanvas, { type CanvasCommand, type CanvasStep } from '@/components/SlateCanvas'
-import { OfflineError, SignedOutError } from '@/lib/api'
+import SlateCanvas, { type CanvasCommand, type CanvasPoint, type CanvasStep } from '@/components/SlateCanvas'
+import { NeedsPhotoPermission, OfflineError, SignedOutError } from '@/lib/api'
+import { photoAllowed, photoKey, photoProblem, PICK_SOURCES, uploadPayload, type PhotoSource } from '@/lib/photo'
+import { PhotoPermissionDenied, pickPhoto } from '@/platform/photos'
 import { withDeck, type Deck } from '@/lib/deck'
 import { createLiveWatcher, type LiveMode } from '@/lib/live'
 import { relativeTime } from '@/lib/format'
@@ -15,11 +19,15 @@ import { canvasMailbox } from '@/ui/mailbox'
 import { cache, useSession } from '@/ui/session'
 import { useTheme } from '@/ui/theme'
 
-type Shown = { name: string; document: any; deck: Deck | null; savedAt: number | null; revision: number | null }
+type Shown = { name: string; document: any; deck: Deck | null; savedAt: number | null; revision: number | null; canEdit: boolean }
+
+// How long the screen waits for the canvas to say where its middle is; without an answer the server
+// puts the photo beside the slate's notes.
+const WHERE_WAIT_MS = 1000
 
 export default function SlateScreen() {
   const { shareId, name: listedName, present } = useLocalSearchParams<{ shareId: string; name?: string; present?: string }>()
-  const { api, ns, session, signOut } = useSession()
+  const { api, ns, session, signOut, signIn } = useSession()
   const t = useTheme()
   const insets = useSafeAreaInsets()
   const [shown, setShown] = useState<Shown | null>(null)
@@ -47,7 +55,8 @@ export default function SlateScreen() {
     let gone = false
     ;(async () => {
       const saved = await cache.getSlate(ns, shareId)
-      if (saved && !gone) setShown({ name: saved.name, document: saved.document, deck: saved.deck ?? null, savedAt: saved.savedAt, revision: saved.revision })
+      // A saved copy never lets the person edit: that waits for the server's answer.
+      if (saved && !gone) setShown({ name: saved.name, document: saved.document, deck: saved.deck ?? null, savedAt: saved.savedAt, revision: saved.revision, canEdit: false })
       try {
         // The deck alongside the slate: Present plays it. Without one (or if it can't be read), Present
         // steps through the notes.
@@ -57,8 +66,8 @@ export default function SlateScreen() {
         // Redraw only when the server's copy (or its deck) differs from the one on screen.
         const sameDeck = JSON.stringify(deck) === JSON.stringify(saved?.deck ?? null)
         if (!saved || saved.revision === null || slate.revision !== saved.revision || !sameDeck)
-          setShown({ name: slate.name, document: slate.document, deck, savedAt: null, revision: slate.revision })
-        else setShown((s) => (s ? { ...s, savedAt: null } : s))
+          setShown({ name: slate.name, document: slate.document, deck, savedAt: null, revision: slate.revision, canEdit: slate.canEdit })
+        else setShown((s) => (s ? { ...s, savedAt: null, canEdit: slate.canEdit } : s))
         await cache.saveSlate(ns, { shareId, name: slate.name, revision: slate.revision, document: slate.document, deck })
       } catch (e) {
         if (gone) return
@@ -87,14 +96,7 @@ export default function SlateScreen() {
       onMode: (m) => !gone && setLive(m),
       onChange: async () => {
         try {
-          // A restyle on the web changes the deck with the slate: read both again.
-          const [slate, deck] = await Promise.all([api.getSlate(shareId), deckOf(shareId)])
-          if (gone) return
-          w.shown(slate.revision)
-          const next: Shown = { name: slate.name, document: slate.document, deck, savedAt: null, revision: slate.revision }
-          if (presenting.current) setHeld(next)
-          else setShown(next)
-          await cache.saveSlate(ns, { shareId, name: slate.name, revision: slate.revision, document: slate.document, deck })
+          if (!gone) await reload()
         } catch {
           /* the next edit, or the next poll, tries again */
         }
@@ -110,6 +112,81 @@ export default function SlateScreen() {
       watcher.current = null
     }
   }, [api, ns, shareId, session])
+
+  // The server's copy again (a live edit, or the photo just added): drawn in place, and saved.
+  async function reload() {
+    if (!api || !ns || !shareId) return
+    // A restyle on the web changes the deck with the slate: read both again.
+    const [slate, deck] = await Promise.all([api.getSlate(shareId), deckOf(shareId)])
+    watcher.current?.shown(slate.revision)
+    const next: Shown = { name: slate.name, document: slate.document, deck, savedAt: null, revision: slate.revision, canEdit: slate.canEdit }
+    if (presenting.current) setHeld(next)
+    else setShown(next)
+    await cache.saveSlate(ns, { shareId, name: slate.name, revision: slate.revision, document: slate.document, deck })
+  }
+
+  // Adding a photo: the canvas says where the middle of the screen is ('where'), then the photo goes there.
+  const [adding, setAdding] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
+  const whereWaiter = useRef<((point: CanvasPoint | null) => void) | null>(null)
+  const askWhere = () =>
+    new Promise<CanvasPoint | null>((resolve) => {
+      const done = (point: CanvasPoint | null) => {
+        if (whereWaiter.current !== done) return
+        whereWaiter.current = null
+        resolve(point)
+      }
+      whereWaiter.current = done
+      setTimeout(() => done(null), WHERE_WAIT_MS)
+      send('where')
+    })
+  const photo = photoAllowed({ tokens: session?.tokens, server: session?.meta, canEdit: shown?.canEdit === true })
+
+  async function addPhoto(source: PhotoSource) {
+    if (!api || !shareId) return
+    setNotice(null)
+    let picked
+    try {
+      picked = await pickPhoto(source)
+    } catch (e) {
+      setNotice(e instanceof PhotoPermissionDenied ? e.message : 'The photo couldn’t be opened.')
+      return
+    }
+    if (!picked) return
+    setAdding(true)
+    try {
+      const center = await askWhere()
+      await api.addPhoto(shareId, uploadPayload(picked.base64, center, photoKey()))
+      await reload()
+    } catch (e) {
+      if (e instanceof NeedsPhotoPermission) askToSignInForPhotos()
+      else if (e instanceof SignedOutError) {
+        await signOut()
+        router.replace('/welcome')
+      } else setNotice(photoProblem(e))
+    } finally {
+      setAdding(false)
+    }
+  }
+
+  // A sign-in from before photos, or with photos left off: sign in again and allow them.
+  function askToSignInForPhotos() {
+    Alert.alert('Allow photos', 'To add photos, sign in again and allow photos.', [
+      { text: 'Not now', style: 'cancel' },
+      { text: 'Sign in again', onPress: () => void signIn().catch((e) => setNotice((e as Error).message)) },
+    ])
+  }
+
+  function choosePhoto() {
+    if (photo.needsSignIn) return askToSignInForPhotos()
+    Alert.alert(
+      'Add a photo',
+      undefined,
+      PICK_SOURCES.map(({ source, label }) =>
+        source ? { text: label, onPress: () => void addPhoto(source) } : { text: label, style: 'cancel' as const }
+      )
+    )
+  }
 
   // Done presenting: draw the copy that came meanwhile.
   useEffect(() => {
@@ -162,6 +239,7 @@ export default function SlateScreen() {
           dom={{ style: { flex: 1 }, scrollEnabled: false, bounces: false, matchContents: false, unstable_useExpoModulesBridge: true } as any}
           onReady={async (info) => setReady(info)}
           onStep={async (s) => setStep(s)}
+          onWhere={async (point) => whereWaiter.current?.(point)}
           onFailure={async (message) => setProblem(`This slate couldn’t be drawn. ${message}`)}
         />
       ) : null}
@@ -185,6 +263,16 @@ export default function SlateScreen() {
         </View>
       ) : null}
 
+      {adding ? (
+        <View testID="adding-photo" style={[s.saved, { top: 8, backgroundColor: t.banner }]} pointerEvents="none">
+          <Text style={{ color: t.text, fontSize: 13 }}>Adding photo…</Text>
+        </View>
+      ) : notice ? (
+        <Pressable testID="photo-notice" onPress={() => setNotice(null)} style={[s.saved, { top: 8, backgroundColor: t.banner }]}>
+          <Text style={{ color: t.text, fontSize: 13 }}>{notice}</Text>
+        </Pressable>
+      ) : null}
+
       {held ? (
         <View testID="held-update" style={[s.saved, { top: 8, backgroundColor: t.banner }]} pointerEvents="none">
           <Text style={{ color: t.text, fontSize: 13 }}>Updated on the web. It shows when you’re done presenting.</Text>
@@ -205,8 +293,11 @@ export default function SlateScreen() {
           ) : (
             <>
               <ToolButton id="fit" label="Fit" onPress={() => send('fit')} color={t.accent} />
+              {photo.show ? <ToolButton id="photo" label="Photo" onPress={choosePhoto} color={adding ? t.muted : t.accent} disabled={adding} /> : null}
               <Text testID="slate-status" style={{ color: t.muted, fontSize: 13 }}>
-                {ready.notes} note{ready.notes === 1 ? '' : 's'} · read only{live === 'live' ? ' · live' : ''}
+                {ready.notes} note{ready.notes === 1 ? '' : 's'}
+                {shown?.canEdit ? '' : ' · read only'}
+                {live === 'live' ? ' · live' : ''}
               </Text>
               <ToolButton id="present" label="Present" onPress={() => send('present')} color={ready.steps > 0 ? t.accent : t.muted} disabled={ready.steps === 0} />
             </>

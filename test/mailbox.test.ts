@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createMailbox, MAILBOX_GLOBAL, takeExpression } from '../src/lib/mailbox'
+import { createMailbox, MAILBOX_GLOBAL, middleOf, takeExpression } from '../src/lib/mailbox'
 
 describe('canvas mailbox', () => {
   it('hands the canvas only what it has not seen', () => {
@@ -51,5 +51,19 @@ describe('canvas mailbox', () => {
     }
     expect(run()).toBeNull()
     expect(takeExpression('k', Number.NaN, Infinity)).toContain('take("k", 0, 0)')
+  })
+})
+
+describe('the where command', () => {
+  it('travels through the mailbox like any other command', () => {
+    const m = createMailbox()
+    m.command('s1', { n: 1, op: 'fit' })
+    m.command('s1', { n: 2, op: 'where' })
+    expect(JSON.parse(m.take('s1', 1, 0)!).commands).toEqual([{ n: 2, op: 'where' }])
+  })
+  it('answers with the middle of the viewbox, in canvas units', () => {
+    expect(middleOf({ x: 100, y: -50, width: 400, height: 300 })).toEqual({ x: 300, y: 100 })
+    expect(middleOf(null)).toBeNull()
+    expect(middleOf({ x: NaN, y: 0, width: 1, height: 1 })).toBeNull()
   })
 })

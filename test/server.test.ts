@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { discoverServer, normalizeServer, rememberServer, serverChoice, ServerAddressError } from '../src/lib/server'
+import { discoverServer, normalizeServer, rememberServer, scopesFor, serverChoice, ServerAddressError, supportsPhotos } from '../src/lib/server'
+import identity from '../identity'
 
 const CLOUD = 'https://app.slatebox.com'
 
@@ -74,5 +75,20 @@ describe('discoverServer', () => {
   it('explains a 404 and an unreachable address', async () => {
     await expect(discoverServer(origin, answer({}, 404))).rejects.toThrow(/doesn’t answer/)
     await expect(discoverServer(origin, async () => { throw new TypeError('Network request failed') })).rejects.toThrow(/Couldn’t reach/)
+  })
+})
+
+describe('the photo permission', () => {
+  it('is asked for only when the server lists it', () => {
+    expect(identity.scopes).toEqual(['slates:read', 'slates:add-photo'])
+    expect(scopesFor({ scopes_supported: ['slates:read', 'slates:add-photo'] }, identity.scopes)).toEqual(['slates:read', 'slates:add-photo'])
+    expect(scopesFor({ scopes_supported: ['slates:read', 'slates:write'] }, identity.scopes)).toEqual(['slates:read'])
+    expect(scopesFor({}, identity.scopes)).toEqual(['slates:read'])
+    expect(scopesFor(null, identity.scopes)).toEqual(['slates:read'])
+  })
+  it('says whether the server takes photos', () => {
+    expect(supportsPhotos({ scopes_supported: ['slates:add-photo'] })).toBe(true)
+    expect(supportsPhotos({ scopes_supported: ['slates:write'] })).toBe(false)
+    expect(supportsPhotos(undefined)).toBe(false)
   })
 })

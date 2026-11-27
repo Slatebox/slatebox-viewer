@@ -8,9 +8,19 @@
 //
 // Pure: no React Native imports. The screen installs one mailbox on globalThis (MAILBOX_GLOBAL).
 
-export type MailCommand = { n: number; op: 'fit' | 'present' | 'next' | 'prev' | 'stop' }
+// 'where': the canvas answers (onWhere) with the middle of what is on screen, in canvas units:
+// where a new photo goes.
+export type MailCommand = { n: number; op: 'fit' | 'present' | 'next' | 'prev' | 'stop' | 'where' }
 /** What the canvas hasn't seen yet: commands after its last n, and the slate if newer than its docN. */
 export type Mail = { commands: MailCommand[]; document: { n: number; json: string } | null }
+
+export type CanvasPoint = { x: number; y: number }
+
+/** The middle of the canvas's viewbox, in canvas units: the answer to 'where'. */
+export function middleOf(vb: { x: number; y: number; width: number; height: number } | null | undefined): CanvasPoint | null {
+  if (!vb || ![vb.x, vb.y, vb.width, vb.height].every((v) => typeof v === 'number' && Number.isFinite(v))) return null
+  return { x: vb.x + vb.width / 2, y: vb.y + vb.height / 2 }
+}
 
 export const MAILBOX_GLOBAL = '__slateboxCanvasMailbox'
 const KEEP = 20

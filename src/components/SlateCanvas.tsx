@@ -5,12 +5,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { Slatebox } from 'slateboxjs'
 import 'slateboxjs/style.css'
-import { takeExpression, type Mail, type MailCommand } from '../lib/mailbox'
+import { middleOf, takeExpression, type CanvasPoint, type Mail, type MailCommand } from '../lib/mailbox'
 import { presentationSteps, readOnlyDocument, viewerSlateOptions } from '../lib/readonly'
 import { createDeckPlayer, splitDeck, type Box, type DeckPlayer } from '../lib/deck'
 
 export type CanvasCommand = MailCommand
 export type CanvasStep = { presenting: boolean; step: number; total: number }
+export type { CanvasPoint }
 
 export default function SlateCanvas({
   slateKey,
@@ -19,6 +20,7 @@ export default function SlateCanvas({
   startPresenting,
   onReady,
   onStep,
+  onWhere,
   onFailure,
 }: {
   /** Which slate this is: the engine starts again only when it changes. */
@@ -28,6 +30,8 @@ export default function SlateCanvas({
   startPresenting?: boolean
   onReady: (info: { notes: number; steps: number }) => Promise<void>
   onStep: (step: CanvasStep) => Promise<void>
+  /** The answer to a 'where' command: the middle of the screen in canvas units, or null. */
+  onWhere?: (point: CanvasPoint | null) => Promise<void>
   onFailure: (message: string) => Promise<void>
   dom?: import('expo/dom').DOMProps
 }) {
@@ -164,6 +168,16 @@ export default function SlateCanvas({
         p?.stop?.()
         slate.controller.scaleToFitAndCenter(undefined, 300)
         return report(slate, false)
+      case 'where': {
+        let point: CanvasPoint | null = null
+        try {
+          point = middleOf(slate.canvas.viewbox())
+        } catch {
+          point = null
+        }
+        void onWhere?.(point)
+        return
+      }
     }
   }
 

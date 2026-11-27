@@ -6,13 +6,14 @@ import identity from '../../identity'
 import { createApi, type Api } from '@/lib/api'
 import { createCache, namespaceFor } from '@/lib/cache'
 import { beginSignIn, exchangeCode, OAuthError, readCallback, refreshTokens, revokeTokens, type TokenSet } from '@/lib/oauth'
-import { discoverServer, rememberServer, serverChoice, type ServerChoice } from '@/lib/server'
+import { discoverServer, rememberServer, scopesFor, serverChoice, type ServerChoice } from '@/lib/server'
 import { deviceCrypto } from '@/platform/crypto'
 import { deviceFiles, readPrefs, writePrefs } from '@/platform/files'
 import { deleteSession, loadSession, saveSession, type StoredSession } from '@/platform/secure'
 
 WebBrowser.maybeCompleteAuthSession()
 
+// What the app asks every server for (identity.js); signIn asks a server only for what it offers.
 const client = { clientId: identity.clientId, redirectUri: identity.redirectUri, scopes: [...identity.scopes] }
 export const cache = createCache(deviceFiles)
 
@@ -85,14 +86,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     try {
       const origin = prefs.origin
       const meta = await discoverServer(origin, (url, init) => fetch(url, init))
-      const pending = await beginSignIn(origin, meta, client, deviceCrypto)
+      // Photos only from a server that takes them; an older one is asked for reading alone.
+      const asking = { ...client, scopes: scopesFor(meta, client.scopes) }
+      const pending = await beginSignIn(origin, meta, asking, deviceCrypto)
       const result = await WebBrowser.openAuthSessionAsync(pending.url, client.redirectUri)
       if (result.type !== 'success') throw new OAuthError('cancelled', 'Sign-in was cancelled.')
-      const code = readCallback(result.url, pending, meta, client)
-      const tokens = await exchangeCode(code, pending, meta, client, (url, init) => fetch(url, init))
+      const code = readCallback(result.url, pending, meta, asking)
+      const tokens = await exchangeCode(code, pending, meta, asking, (url, init) => fetch(url, init))
       const probe = createApi({ origin, fetch: (url, init) => fetch(url, init), getTokens: async () => tokens, saveTokens: async () => {}, refresh: async () => tokens })
       const account = await probe.me()
+      const before = sessionRef.current
       await persist({ origin, meta, tokens, account })
+      // Signed in again here (to allow photos): the earlier connection ends, so one shows in Connected apps.
+      if (before && before.origin === origin && before.tokens.accessToken !== tokens.accessToken)
+        void revokeTokens(before.tokens, before.meta, client, (url, init) => fetch(url, init))
     } finally {
       setBusy(false)
     }

@@ -22,7 +22,9 @@ describe('identity', () => {
     expect(identity.clientId).toBe('slatebox-viewer')
     expect(identity.redirectUri).toBe(`${identity.bundleId}://oauth`)
     expect(identity.scheme).toBe(identity.bundleId)
-    expect(identity.scopes).toEqual(['slates:read'])
+    // Restated 2026-11-27 (photos from the phone): reading, and adding photos (asked only of a server that
+    // offers it: src/lib/server.ts scopesFor).
+    expect(identity.scopes).toEqual(['slates:read', 'slates:add-photo'])
   })
 })
 
@@ -45,7 +47,7 @@ describe('beginSignIn', () => {
       response_type: 'code',
       client_id: 'slatebox-viewer',
       redirect_uri: 'com.slatebox.viewer://oauth',
-      scope: 'slates:read',
+      scope: 'slates:read slates:add-photo',
       code_challenge_method: 'S256',
       state: p.state,
       resource: `${origin}/api/v1/viewer`,

@@ -1,7 +1,8 @@
 # Slatebox for iOS and Android
 
-The Slatebox mobile app: open your team's slates, present them and share them, even when you're offline. It
-**only reads**. It never changes, shares or deletes a slate; for that, open the slate on the web.
+The Slatebox mobile app: open your team's slates, present them, share them, and add photos to them, even when
+you're offline (viewing). Adding a photo is its **one write**: it never changes, moves, shares or deletes anything
+else on a slate; for that, open the slate on the web.
 
 It's built for the phone, not as a wrapper around the web app:
 
@@ -9,7 +10,13 @@ It's built for the phone, not as a wrapper around the web app:
   The list has search, Mine/Team, pull to refresh, sections by age, and a long press to share.
 - **The slate itself** is the only reused web code: the shipped [SlateboxJS](https://www.npmjs.com/package/slateboxjs)
   engine, read-only, in an Expo DOM component (`src/components/SlateCanvas.tsx`). Every note is locked and the
-  engine is told the viewer can't edit, so pan, pinch and present are all you can do.
+  engine is told the viewer can't edit, so pan, pinch and present are all you can do on the canvas itself.
+- **Photos.** On a slate you can edit, **Photo** in the toolbar takes a photo or picks one from your library
+  (`expo-image-picker`; a HEIC photo arrives as JPEG). The app shrinks it to 2048 pixels and writes it again as
+  JPEG (`expo-image-manipulator`), then sends it to `slates.addPhoto` with the middle of what you're looking at.
+  The server turns it upright, removes its metadata (the location included) and stores it; it lands there as a
+  picture note, and every open copy of the slate draws it. Read-only slates show no Photo button. A sign-in
+  from before photos asks you to sign in again and allow them. (`src/lib/photo.ts`, `src/platform/photos.ts`)
 - **Present plays the slate's deck**, the one the web's Present plays: each step's camera frame, and a worn
   style's title cards and captions (real notes on the slate) shown only on their own steps. The deck is
   `presentations.get` (your latest, else the slate's published one) and is kept offline with the slate. A slate
@@ -34,8 +41,10 @@ The app signs in through the **system browser** (`ASWebAuthenticationSession` on
 so passkeys, password managers and existing web sign-ins all work. It uses OAuth 2.1 authorization code with
 **PKCE S256** as the first-party public client `slatebox-viewer`. There's no client secret and no registration.
 
-- The token is bound to `<server>/api/v1/viewer`. The server accepts it for six read actions only (`account.get`,
-  `slates.list`, `slates.get`, `presentations.get`, `comments.list`, `slates.live`): never a write, never `/mcp`.
+- The app asks for `slates:read`, and `slates:add-photo` from a server that offers it (the consent page lets you
+  untick photos). The token is bound to `<server>/api/v1/viewer`. The server accepts it for six read actions
+  (`account.get`, `slates.list`, `slates.get`, `presentations.get`, `comments.list`, `slates.live`) and one write,
+  `slates.addPhoto`: no other write, never `/mcp`.
 - Access tokens last an hour. Refresh tokens rotate on every use. Tokens are kept in the Keychain/Keystore
   (`WHEN_UNLOCKED_THIS_DEVICE_ONLY`).
 - Signing out revokes the connection on the server. It also shows, and can be removed, under Profile › Developer ›
@@ -62,7 +71,7 @@ Node 22+ (the build Mac uses 25), Xcode 26, and CocoaPods for iOS.
 
 ```sh
 npm install
-npm test            # unit tests (vitest): sign-in, API client, decks, live updates, canvas mailbox, offline cache, links, server switcher
+npm test            # unit tests (vitest): sign-in, API client, photos, decks, live updates, canvas mailbox, offline cache, links, server switcher
 npm run typecheck
 npx expo prebuild --platform ios
 npx expo run:ios    # or: npx expo run:ios --configuration Release --device <simulator UDID>
@@ -86,6 +95,14 @@ node scripts/proof/account.mjs delete /secure/dir/account.json     # remove it a
 ```
 
 The flows (`scripts/proof/maestro/*.yaml`) run in [Maestro](https://maestro.dev).
+
+The photo proof needs no simulator: it makes a disposable account, signs in as the app would (PKCE, with and
+without photos), adds a photo that carries a GPS location, and checks the note, the live copy on the web, that the
+stored photo has no EXIF, and the refusals; then it deletes the account. The tokens stay in the scratch folder.
+
+```sh
+node scripts/proof/photo-e2e.mjs /secure/dir      # SLATEBOX_ORIGIN defaults to https://test.slatebox.com
+```
 
 ## Android
 

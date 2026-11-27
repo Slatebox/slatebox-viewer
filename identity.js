@@ -16,6 +16,7 @@ module.exports = Object.freeze({
   redirectUri: `${bundleId}://oauth`,
   // The first-party public client every Slatebox server pre-registers for this app.
   clientId: 'slatebox-viewer',
-  scopes: ['slates:read'],
+  // Reading, and adding the photos the person takes (asked only of a server that offers it: src/lib/server.ts).
+  scopes: ['slates:read', 'slates:add-photo'],
   cloudOrigin: 'https://app.slatebox.com',
 })
