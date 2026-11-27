@@ -2,8 +2,8 @@
 // bundle and package IDs (app.config.js), the sign-in scheme and redirect (src/lib/oauth.ts), and the
 // OAuth client the server knows the app as.
 //
-// bundleId is a PLACEHOLDER until the owner registers the app with Apple and Google. It cannot change
-// after the first store release. The server must list the same redirect in settings.mobile.redirects
+// bundleId is final (owner decision 2026-11-27): it is the iOS bundle ID and the Android package, and
+// cannot change after the first store release. The server must list the same redirect in settings.mobile.redirects
 // (web/app/server/oauth/viewer.mjs in the app repo); the bare scheme form `com.slatebox.viewer` is enough.
 const bundleId = 'com.slatebox.viewer'
 

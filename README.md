@@ -42,8 +42,8 @@ only once its settings list the app's redirect:
 ## The app's identity
 
 The bundle ID, scheme, redirect and client ID are set in **one place**: [`identity.js`](identity.js).
-`com.slatebox.viewer` is a placeholder until the app is registered with Apple and Google. If it changes, the
-server's `settings.mobile.redirects` has to change with it.
+The app ID `com.slatebox.viewer` is final: it is the iOS bundle ID and the Android package, and the server's
+`settings.mobile.redirects` names the same scheme.
 
 ## Develop
 
