@@ -1,18 +1,19 @@
 // One slate, read-only. The saved copy shows at once when there is one; the server's copy replaces
-// it when it arrives, and is kept for offline viewing. Native toolbar: fit, present, step through,
-// share.
+// it when it arrives, and is kept for offline viewing. While it is open it stays live: an edit on
+// the web redraws it in place (src/lib/live.ts). Native toolbar: fit, present, step through, share.
 import { router, Stack, useLocalSearchParams } from 'expo-router'
-import { useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, Pressable, Share, StyleSheet, Text, View } from 'react-native'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ActivityIndicator, AppState, Pressable, Share, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import SlateCanvas, { type CanvasCommand, type CanvasStep } from '@/components/SlateCanvas'
 import { OfflineError, SignedOutError } from '@/lib/api'
+import { createLiveWatcher, type LiveMode } from '@/lib/live'
 import { relativeTime } from '@/lib/format'
 import { shareUrl } from '@/lib/links'
 import { cache, useSession } from '@/ui/session'
 import { useTheme } from '@/ui/theme'
 
-type Shown = { name: string; document: any; savedAt: number | null }
+type Shown = { name: string; document: any; savedAt: number | null; revision: number | null }
 
 export default function SlateScreen() {
   const { shareId, name: listedName, present } = useLocalSearchParams<{ shareId: string; name?: string; present?: string }>()
@@ -25,18 +26,25 @@ export default function SlateScreen() {
   const [step, setStep] = useState<CanvasStep>({ presenting: false, step: 0, total: 0 })
   const [command, setCommand] = useState<CanvasCommand>({ n: 0, op: 'fit' })
   const send = (op: CanvasCommand['op']) => setCommand((c) => ({ n: c.n + 1, op }))
+  const [live, setLive] = useState<LiveMode>('stopped')
+  // A newer copy that came while presenting: drawn when the presenter is done, so a step doesn't jump.
+  const [held, setHeld] = useState<Shown | null>(null)
+  const presenting = useRef(false)
+  presenting.current = step.presenting
+  const watcher = useRef<ReturnType<typeof createLiveWatcher> | null>(null)
 
   useEffect(() => {
     if (!api || !ns || !shareId) return
     let gone = false
     ;(async () => {
       const saved = await cache.getSlate(ns, shareId)
-      if (saved && !gone) setShown({ name: saved.name, document: saved.document, savedAt: saved.savedAt })
+      if (saved && !gone) setShown({ name: saved.name, document: saved.document, savedAt: saved.savedAt, revision: saved.revision })
       try {
         const slate = await api.getSlate(shareId)
         if (gone) return
+        watcher.current?.shown(slate.revision)
         // Redraw only when the server's copy differs from the one on screen.
-        if (!saved || saved.revision === null || slate.revision !== saved.revision) setShown({ name: slate.name, document: slate.document, savedAt: null })
+        if (!saved || saved.revision === null || slate.revision !== saved.revision) setShown({ name: slate.name, document: slate.document, savedAt: null, revision: slate.revision })
         else setShown((s) => (s ? { ...s, savedAt: null } : s))
         await cache.saveSlate(ns, { shareId, name: slate.name, revision: slate.revision, document: slate.document })
       } catch (e) {
@@ -53,6 +61,49 @@ export default function SlateScreen() {
       gone = true
     }
   }, [api, ns, shareId, signOut])
+
+  // Live: watch the slate's room while it is open and the app is in front.
+  useEffect(() => {
+    if (!api || !ns || !shareId || !session) return
+    let gone = false
+    const w = createLiveWatcher({
+      origin: session.origin,
+      seat: () => api.live(shareId),
+      revision: () => api.revision(shareId),
+      connect: (url) => new WebSocket(url) as any,
+      onMode: (m) => !gone && setLive(m),
+      onChange: async () => {
+        try {
+          const slate = await api.getSlate(shareId)
+          if (gone) return
+          w.shown(slate.revision)
+          const next: Shown = { name: slate.name, document: slate.document, savedAt: null, revision: slate.revision }
+          if (presenting.current) setHeld(next)
+          else setShown(next)
+          await cache.saveSlate(ns, { shareId, name: slate.name, revision: slate.revision, document: slate.document })
+        } catch {
+          /* the next edit, or the next poll, tries again */
+        }
+      },
+    })
+    watcher.current = w
+    w.start()
+    const sub = AppState.addEventListener('change', (state) => (state === 'active' ? w.start() : w.stop()))
+    return () => {
+      gone = true
+      sub.remove()
+      w.stop()
+      watcher.current = null
+    }
+  }, [api, ns, shareId, session])
+
+  // Done presenting: draw the copy that came meanwhile.
+  useEffect(() => {
+    if (!step.presenting && held) {
+      setShown(held)
+      setHeld(null)
+    }
+  }, [step.presenting, held])
 
   const documentJson = useMemo(() => (shown ? JSON.stringify(shown.document) : ''), [shown?.document])
 
@@ -79,6 +130,7 @@ export default function SlateScreen() {
       />
       {documentJson ? (
         <SlateCanvas
+          slateKey={shareId ?? ''}
           documentJson={documentJson}
           command={command}
           startPresenting={present === '1'}
@@ -108,6 +160,12 @@ export default function SlateScreen() {
         </View>
       ) : null}
 
+      {held ? (
+        <View testID="held-update" style={[s.saved, { top: 8, backgroundColor: t.banner }]} pointerEvents="none">
+          <Text style={{ color: t.text, fontSize: 13 }}>Updated on the web. It shows when you’re done presenting.</Text>
+        </View>
+      ) : null}
+
       {ready ? (
         <View style={[s.toolbar, { paddingBottom: Math.max(insets.bottom, 10), backgroundColor: t.card, borderTopColor: t.line }]}>
           {step.presenting ? (
@@ -122,8 +180,8 @@ export default function SlateScreen() {
           ) : (
             <>
               <ToolButton id="fit" label="Fit" onPress={() => send('fit')} color={t.accent} />
-              <Text style={{ color: t.muted, fontSize: 13 }}>
-                {ready.notes} note{ready.notes === 1 ? '' : 's'} · read only
+              <Text testID="slate-status" style={{ color: t.muted, fontSize: 13 }}>
+                {ready.notes} note{ready.notes === 1 ? '' : 's'} · read only{live === 'live' ? ' · live' : ''}
               </Text>
               <ToolButton id="present" label="Present" onPress={() => send('present')} color={ready.steps > 0 ? t.accent : t.muted} disabled={ready.steps === 0} />
             </>

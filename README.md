@@ -11,6 +11,12 @@ It's built for the phone, not as a wrapper around the web app:
   engine, read-only, in an Expo DOM component (`src/components/SlateCanvas.tsx`). Every note is locked and the
   engine is told the viewer can't edit, so pan, pinch and present are all you can do.
 - **The share sheet** sends the slate's web address (`/canvas/<id>`, or `/present/<id>` while presenting).
+- **Live.** An open slate redraws in place when someone edits it on the web, keeping where you've panned and
+  zoomed to. The app takes a read-only seat in the slate's room (`slates.live`) and uses the relay only as a
+  doorbell: when an edit arrives it reads the slate's revision and, once the save has landed, the slate again.
+  The socket never sends anything. Without a relay, or while it's down, the app checks the revision every 20
+  seconds instead. An update that arrives while you're presenting waits until you tap Done. Nothing runs while the
+  app is in the background. (`src/lib/live.ts`)
 - **Offline.** The last list and the 25 slates you opened most recently are kept on the phone for each account
   and server. They show when the server can't be reached, and are removed when you sign out.
 - **Any Slatebox server.** Choose Slatebox Cloud (app.slatebox.com) or type your team's own self-hosted address. The
@@ -51,7 +57,7 @@ Node 22+ (the build Mac uses 25), Xcode 26, and CocoaPods for iOS.
 
 ```sh
 npm install
-npm test            # unit tests (vitest): sign-in, API client, offline cache, links, server switcher
+npm test            # unit tests (vitest): sign-in, API client, live updates, offline cache, links, server switcher
 npm run typecheck
 npx expo prebuild --platform ios
 npx expo run:ios    # or: npx expo run:ios --configuration Release --device <simulator UDID>
@@ -78,8 +84,9 @@ The flows (`scripts/proof/maestro/*.yaml`) run in [Maestro](https://maestro.dev)
 
 ## Not yet
 
-- **Live updates.** `slates.live` gives a read-only, room-bound relay seat. Joining the relay from the canvas is
-  the next step; today a slate refreshes each time you open it.
+- **Presentation decks.** Present steps through the slate's notes (their presentation order, else top to
+  bottom). Playing the deck the web's Present makes (its steps, layouts and captions) needs `presentations.get`
+  to return each step's note ids; today it returns only counts and captions.
 - **Universal links** need the Apple team ID in the server's `settings.mobile.ios.appIds`. Until then, links
   open on the app scheme (`com.slatebox.viewer://open?server=…&slate=…`).
 - **Native passkeys** (beyond the system browser) and Android device testing.

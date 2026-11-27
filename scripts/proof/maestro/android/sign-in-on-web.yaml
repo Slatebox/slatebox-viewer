@@ -1,0 +1,22 @@
+# The web sign-in page inside Chrome Custom Tabs (used by sign-in-and-present.yaml).
+appId: com.slatebox.viewer
+---
+- tapOn: "Sign in"
+- extendedWaitUntil:
+    visible: "Email address.*"
+    timeout: 30000
+- tapOn: "Email address.*"
+- inputText: ${EMAIL}
+- hideKeyboard
+- tapOn: "Password.*"
+- inputText: ${PASSWORD}
+- hideKeyboard
+- takeScreenshot: a02a-sign-in-page
+- tapOn:
+    text: "Sign in"
+    above: "Sign in with a passkey"
+- runFlow:
+    when:
+      visible: "Not now|Never|No thanks"
+    commands:
+      - tapOn: "Not now|Never|No thanks"

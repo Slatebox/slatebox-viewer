@@ -5,12 +5,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { Slatebox } from 'slateboxjs'
 import 'slateboxjs/style.css'
-import { readOnlyDocument, viewerSlateOptions } from '../lib/readonly'
+import { presentationSteps, readOnlyDocument, viewerSlateOptions } from '../lib/readonly'
 
 export type CanvasCommand = { n: number; op: 'fit' | 'present' | 'next' | 'prev' | 'stop' }
 export type CanvasStep = { presenting: boolean; step: number; total: number }
 
 export default function SlateCanvas({
+  slateKey,
   documentJson,
   command,
   startPresenting,
@@ -18,6 +19,8 @@ export default function SlateCanvas({
   onStep,
   onFailure,
 }: {
+  /** Which slate this is: the engine starts again only when it changes. */
+  slateKey: string
   documentJson: string
   command: CanvasCommand
   startPresenting?: boolean
@@ -28,18 +31,52 @@ export default function SlateCanvas({
 }) {
   const host = useRef<HTMLDivElement>(null)
   const slateRef = useRef<any>(null)
+  const drawn = useRef<string>('')
   const [failed, setFailed] = useState(false)
+
+  const latest = useRef(documentJson)
+  latest.current = documentJson
+
+  // A newer copy of a slate already on screen (a live update): redraw it in place, keeping where
+  // the person has panned and zoomed to. One redraw at a time; the newest copy wins.
+  const redrawing = useRef(false)
+  async function redraw() {
+    const slate = slateRef.current
+    if (!slate || redrawing.current) return
+    redrawing.current = true
+    try {
+      while (slateRef.current === slate && latest.current && drawn.current !== latest.current) {
+        const json = latest.current
+        drawn.current = json
+        const doc = readOnlyDocument(JSON.parse(json))
+        await slate.loadJSON(JSON.stringify(doc), false, true)
+        void onReady({ notes: doc.nodes.length, steps: presentationSteps(slate) })
+      }
+    } catch (e: any) {
+      void onFailure(String(e?.message || e))
+    } finally {
+      redrawing.current = false
+    }
+  }
+
+  useEffect(() => {
+    void redraw()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [documentJson])
 
   useEffect(() => {
     let gone = false
     ;(async () => {
       try {
-        const doc = readOnlyDocument(JSON.parse(documentJson))
+        const json = latest.current
+        const doc = readOnlyDocument(JSON.parse(json))
         const slate: any = await new (Slatebox as any).slate(viewerSlateOptions(doc, host.current), {}).init()
         if (gone) return slate.destroy?.()
-        slateRef.current = slate
         await slate.loadJSON(JSON.stringify(doc))
-        const steps = slate.presentation?.getTotalSteps?.() ?? 0
+        if (gone) return slate.destroy?.()
+        drawn.current = json
+        slateRef.current = slate
+        const steps = presentationSteps(slate)
         slate.controller.scaleToFitAndCenter(() => {
           requestAnimationFrame(() => {
             void onReady({ notes: doc.nodes.length, steps })
@@ -47,6 +84,8 @@ export default function SlateCanvas({
               slate.presentation.start(600)
               report(slate, true)
             }
+            // A newer copy arrived while the engine started.
+            void redraw()
           })
         }, 0)
       } catch (e: any) {
@@ -58,9 +97,11 @@ export default function SlateCanvas({
       gone = true
       slateRef.current?.destroy?.()
       slateRef.current = null
+      drawn.current = ''
     }
+    // The engine starts once per slate; later copies of it are drawn in place (redraw).
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [documentJson])
+  }, [slateKey])
 
   function report(slate: any, presenting: boolean) {
     setTimeout(() => {

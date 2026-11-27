@@ -146,6 +146,11 @@ export function createApi(deps: ApiDeps) {
         document: b.document,
       }
     },
+    /** The slate's revision alone (one note's id, no document): what live updates poll. */
+    async revision(shareId: string): Promise<number | null> {
+      const b = await call(`/slates/${enc(shareId)}`, { limit: 1, fields: 'id' })
+      return typeof b?.revision === 'number' ? b.revision : null
+    },
     live(shareId: string): Promise<LiveSeat> {
       return call(`/slates/${enc(shareId)}/live`)
     },

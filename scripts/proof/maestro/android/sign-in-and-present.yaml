@@ -1,0 +1,91 @@
+# Android emulator proof, part 1: choose the test server, sign in through Custom Tabs, open a slate
+# read-only and present it. Run with scripts/proof/run-android.sh.
+appId: com.slatebox.viewer
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible:
+      id: "sign-in"
+    timeout: 60000
+- takeScreenshot: a01-welcome
+- tapOn:
+    id: "change-server"
+- tapOn:
+    id: "server-address"
+- inputText: ${SERVER}
+- hideKeyboard
+- tapOn:
+    id: "server-connect"
+- extendedWaitUntil:
+    visible: ".*${SERVER}.*"
+    timeout: 20000
+- tapOn:
+    id: "sign-in"
+# Chrome's first run on a fresh emulator.
+- runFlow:
+    when:
+      visible: "Use without an account|Accept & continue|No thanks"
+    commands:
+      - tapOn:
+          text: "Use without an account|Accept & continue"
+          optional: true
+      - tapOn:
+          text: "No thanks|Got it"
+          optional: true
+      - tapOn:
+          text: "No thanks|Got it"
+          optional: true
+- extendedWaitUntil:
+    visible: "Connect an app"
+    timeout: 60000
+- runFlow:
+    when:
+      visible: "Sign in to connect Slatebox viewer"
+    file: sign-in-on-web.yaml
+- extendedWaitUntil:
+    visible: "Allow"
+    timeout: 30000
+- takeScreenshot: a02-consent-allow
+- tapOn: "Allow"
+- extendedWaitUntil:
+    visible:
+      id: "slate-${SLATE_ID}"
+    timeout: 30000
+- takeScreenshot: a03-my-slates
+- tapOn:
+    id: "slate-${SLATE_ID}"
+- extendedWaitUntil:
+    visible:
+      id: "tool-fit"
+    timeout: 60000
+- waitForAnimationToEnd
+- takeScreenshot: a04-slate-read-only
+- tapOn:
+    id: "tool-present"
+- extendedWaitUntil:
+    visible:
+      id: "step"
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: a05-presenting-step-1
+- tapOn:
+    id: "tool-next"
+- waitForAnimationToEnd
+- takeScreenshot: a06-presenting-step-2
+- tapOn:
+    id: "tool-next"
+- waitForAnimationToEnd
+- takeScreenshot: a07-presenting-step-3
+- tapOn:
+    id: "tool-prev"
+- waitForAnimationToEnd
+- takeScreenshot: a08-presenting-back-to-2
+- tapOn:
+    id: "tool-stop"
+- extendedWaitUntil:
+    visible:
+      id: "tool-fit"
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: a09-done-presenting

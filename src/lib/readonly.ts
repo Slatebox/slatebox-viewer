@@ -30,3 +30,17 @@ export function viewerSlateOptions(doc: any, container: unknown) {
     events: { isReadOnly: () => true, isCommentOnly: () => false, canRemoveComments: () => false },
   }
 }
+
+// The engine counts a presentation's stops only once it has laid them out (start() does that on
+// demand), so ask it to lay them out on load: otherwise every slate reads as having no steps and
+// Present stays off. The stops are the notes, in their presentation order or top-to-bottom.
+export function presentationSteps(slate: any): number {
+  const p = slate?.presentation
+  try {
+    const laid = p?.extractLayout?.()
+    if (Array.isArray(laid)) return laid.length
+  } catch {
+    /* fall through */
+  }
+  return p?.getTotalSteps?.() ?? 0
+}

@@ -1,0 +1,16 @@
+# Android emulator proof: the edit made while presenting is held, then drawn on Done.
+appId: com.slatebox.viewer
+---
+- extendedWaitUntil:
+    visible:
+      id: "held-update"
+    timeout: 60000
+- takeScreenshot: b02-update-held-while-presenting
+- tapOn:
+    id: "tool-stop"
+- extendedWaitUntil:
+    visible:
+      id: "slate-status"
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: b03-update-drawn-after-done

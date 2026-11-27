@@ -1,0 +1,9 @@
+# Android emulator proof, part 2 (after an edit on the web): the open slate has redrawn by itself.
+appId: com.slatebox.viewer
+---
+- extendedWaitUntil:
+    visible:
+      id: "slate-status"
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: ${SHOT}

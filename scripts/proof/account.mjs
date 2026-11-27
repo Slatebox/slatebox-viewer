@@ -4,6 +4,8 @@
 //   node scripts/proof/account.mjs create <out.json>   a guest makes two slates, then saves the
 //                                                       account with a random @example.test email
 //   node scripts/proof/account.mjs inspect <out.json>  what the viewer's sign-in page shows (no writes)
+//   node scripts/proof/account.mjs edit <out.json> [text]  signs in on the web and renames the first
+//                                                       slate's first note (the live-update proof)
 //   node scripts/proof/account.mjs delete <out.json>   signs in and removes the account (users.delete)
 //
 // Needs Playwright (PLAYWRIGHT=/path/to/node_modules/playwright, or installed here). Refuses
@@ -54,6 +56,35 @@ try {
     )
     console.log(fields.join('\n'))
     await page.screenshot({ path: out.replace(/\.json$/, '') + '-signin.png' })
+  } else if (cmd === 'edit') {
+    const acct = JSON.parse(readFileSync(out, 'utf8'))
+    if (acct.origin !== origin) throw new Error(`The account is on ${acct.origin}; set SLATEBOX_ORIGIN.`)
+    const text = process.argv[4] || `Edited on the web ${new Date().toISOString().slice(11, 19)}`
+    await page.goto(`${origin}/`)
+    await page.waitForFunction(() => !!window.Meteor, null, { timeout: 60_000 })
+    await page.evaluate(
+      ({ email, password }) => new Promise((resolve, reject) => window.Meteor.loginWithPassword(email, password, (e) => (e ? reject(e) : resolve()))),
+      { email: acct.email, password: acct.password }
+    )
+    await page.goto(`${origin}/canvas/${acct.shareIds[0]}`)
+    await page.waitForFunction(() => window.slate?.nodes?.allNodes?.length > 0, null, { timeout: 90_000 })
+    // Let the canvas join its room before editing, so the edit goes out live as well as saved.
+    await page.waitForTimeout(5000)
+    const before = await page.evaluate((t) => {
+      // The page's slate is the engine's v1 facade; the note itself is its v2.
+      const node = window.slate.nodes.allNodes[0]
+      const note = node.v2 ?? node
+      const was = note.options.text
+      note.setText(t)
+      return was
+    }, text)
+    // Give the save and the relay time to carry it.
+    await page.waitForTimeout(8000)
+    // Proof it was saved: a fresh load of the slate shows the new text.
+    await page.reload()
+    await page.waitForFunction(() => window.slate?.nodes?.allNodes?.length > 0, null, { timeout: 90_000 })
+    const saved = await page.evaluate((t) => window.slate.nodes.allNodes.some((n) => (n.v2 ?? n).options.text === t), text)
+    console.log(JSON.stringify({ edited: acct.shareIds[0], from: before, to: text, saved }))
   } else if (cmd === 'delete') {
     const acct = JSON.parse(readFileSync(out, 'utf8'))
     if (acct.origin !== origin) throw new Error(`The account is on ${acct.origin}; set SLATEBOX_ORIGIN.`)

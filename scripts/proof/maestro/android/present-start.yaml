@@ -1,0 +1,11 @@
+# Android emulator proof: start presenting (an edit made now waits until Done).
+appId: com.slatebox.viewer
+---
+- tapOn:
+    id: "tool-present"
+- extendedWaitUntil:
+    visible:
+      id: "step"
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: b01-presenting-before-edit
