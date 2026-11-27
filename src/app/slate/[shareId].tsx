@@ -10,6 +10,7 @@ import { OfflineError, SignedOutError } from '@/lib/api'
 import { createLiveWatcher, type LiveMode } from '@/lib/live'
 import { relativeTime } from '@/lib/format'
 import { shareUrl } from '@/lib/links'
+import { canvasMailbox } from '@/ui/mailbox'
 import { cache, useSession } from '@/ui/session'
 import { useTheme } from '@/ui/theme'
 
@@ -25,7 +26,12 @@ export default function SlateScreen() {
   const [ready, setReady] = useState<{ notes: number; steps: number } | null>(null)
   const [step, setStep] = useState<CanvasStep>({ presenting: false, step: 0, total: 0 })
   const [command, setCommand] = useState<CanvasCommand>({ n: 0, op: 'fit' })
-  const send = (op: CanvasCommand['op']) => setCommand((c) => ({ n: c.n + 1, op }))
+  const commandN = useRef(0)
+  const send = (op: CanvasCommand['op']) => {
+    const next = { n: ++commandN.current, op }
+    if (shareId) canvasMailbox.command(shareId, next)
+    setCommand(next)
+  }
   const [live, setLive] = useState<LiveMode>('stopped')
   // A newer copy that came while presenting: drawn when the presenter is done, so a step doesn't jump.
   const [held, setHeld] = useState<Shown | null>(null)
@@ -106,6 +112,16 @@ export default function SlateScreen() {
   }, [step.presenting, held])
 
   const documentJson = useMemo(() => (shown ? JSON.stringify(shown.document) : ''), [shown?.document])
+  // The canvas reads newer copies from the mailbox too (props don't reach it on Android).
+  useEffect(() => {
+    if (shareId && documentJson) canvasMailbox.document(shareId, documentJson)
+  }, [shareId, documentJson])
+  useEffect(
+    () => () => {
+      if (shareId) canvasMailbox.clear(shareId)
+    },
+    [shareId]
+  )
 
   const share = () => {
     if (!session || !shareId) return
@@ -134,7 +150,7 @@ export default function SlateScreen() {
           documentJson={documentJson}
           command={command}
           startPresenting={present === '1'}
-          dom={{ style: { flex: 1 }, scrollEnabled: false, bounces: false, matchContents: false } as any}
+          dom={{ style: { flex: 1 }, scrollEnabled: false, bounces: false, matchContents: false, unstable_useExpoModulesBridge: true } as any}
           onReady={async (info) => setReady(info)}
           onStep={async (s) => setStep(s)}
           onFailure={async (message) => setProblem(`This slate couldn’t be drawn. ${message}`)}

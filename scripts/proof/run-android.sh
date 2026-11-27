@@ -3,8 +3,9 @@
 # watch the open slate redraw (live), including an edit held while presenting.
 #   ACCOUNT=<account.json from account.mjs create> OUT=<screenshot dir> PLAYWRIGHT=<playwright> \
 #     scripts/proof/run-android.sh
-# Needs a booted emulator with the app installed, and Metro serving it (debug build). The SDK, JDK and
-# Maestro come from ~/slatebox-viewer-tools (portable, nothing installed system-wide).
+# Needs a booted emulator with a Release build installed (a debug build's development banners sit over
+# the toolbar and take its taps). The SDK, JDK and Maestro come from ~/slatebox-viewer-tools
+# (android-env.sh; portable, nothing installed system-wide).
 set -e
 here=${0:A:h}
 tools=${TOOLS:-$HOME/slatebox-viewer-tools}

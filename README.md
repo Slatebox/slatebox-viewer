@@ -57,7 +57,7 @@ Node 22+ (the build Mac uses 25), Xcode 26, and CocoaPods for iOS.
 
 ```sh
 npm install
-npm test            # unit tests (vitest): sign-in, API client, live updates, offline cache, links, server switcher
+npm test            # unit tests (vitest): sign-in, API client, live updates, canvas mailbox, offline cache, links, server switcher
 npm run typecheck
 npx expo prebuild --platform ios
 npx expo run:ios    # or: npx expo run:ios --configuration Release --device <simulator UDID>
@@ -82,6 +82,30 @@ node scripts/proof/account.mjs delete /secure/dir/account.json     # remove it a
 
 The flows (`scripts/proof/maestro/*.yaml`) run in [Maestro](https://maestro.dev).
 
+## Android
+
+JDK 21 and the Android SDK (platform 37, build-tools 37, NDK 27.1, an API 36 arm64 system image). The build Mac
+keeps them in `~/slatebox-viewer-tools` (`android-env.sh` sets `JAVA_HOME`, `ANDROID_HOME` and `PATH`).
+
+```sh
+npx expo prebuild --platform android
+cd android && ./gradlew assembleDebug      # or assembleRelease (signed with the debug key)
+emulator -avd <avd> -no-window &           # then: adb install app/build/outputs/apk/release/app-release.apk
+```
+
+The emulator proof signs in through Custom Tabs, presents a slate, then edits it on the web and checks the open
+slate redraws (and that an edit made while presenting waits for Done):
+
+```sh
+node scripts/proof/account.mjs create /secure/dir/account.json
+ACCOUNT=/secure/dir/account.json OUT=/tmp/proof scripts/proof/run-android.sh
+node scripts/proof/account.mjs delete /secure/dir/account.json
+```
+
+On Android, a DOM component's new props never reach its web view (Expo SDK 58 refuses the web view's
+`injectJavaScript`), so the slate canvas reads toolbar commands and newer copies of the slate from a mailbox
+through the Expo modules bridge instead (`src/lib/mailbox.ts`).
+
 ## Not yet
 
 - **Presentation decks.** Present steps through the slate's notes (their presentation order, else top to
@@ -89,7 +113,7 @@ The flows (`scripts/proof/maestro/*.yaml`) run in [Maestro](https://maestro.dev)
   to return each step's note ids; today it returns only counts and captions.
 - **Universal links** need the Apple team ID in the server's `settings.mobile.ios.appIds`. Until then, links
   open on the app scheme (`com.slatebox.viewer://open?server=…&slate=…`).
-- **Native passkeys** (beyond the system browser) and Android device testing.
+- **Native passkeys** (beyond the system browser), and testing on a physical Android phone.
 
 ## License
 

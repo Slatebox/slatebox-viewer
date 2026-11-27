@@ -5,9 +5,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { Slatebox } from 'slateboxjs'
 import 'slateboxjs/style.css'
+import { takeExpression, type Mail, type MailCommand } from '../lib/mailbox'
 import { presentationSteps, readOnlyDocument, viewerSlateOptions } from '../lib/readonly'
 
-export type CanvasCommand = { n: number; op: 'fit' | 'present' | 'next' | 'prev' | 'stop' }
+export type CanvasCommand = MailCommand
 export type CanvasStep = { presenting: boolean; step: number; total: number }
 
 export default function SlateCanvas({
@@ -34,8 +35,13 @@ export default function SlateCanvas({
   const drawn = useRef<string>('')
   const [failed, setFailed] = useState(false)
 
+  // The newest copy of the slate, from the prop or the mailbox.
   const latest = useRef(documentJson)
-  latest.current = documentJson
+  const lastProp = useRef(documentJson)
+  if (lastProp.current !== documentJson) {
+    lastProp.current = documentJson
+    latest.current = documentJson
+  }
 
   // A newer copy of a slate already on screen (a live update): redraw it in place, keeping where
   // the person has panned and zoomed to. One redraw at a time; the newest copy wins.
@@ -110,11 +116,14 @@ export default function SlateCanvas({
     }, 650)
   }
 
-  useEffect(() => {
+  // Each command once, whether it came as a prop or through the mailbox.
+  const lastCommand = useRef(0)
+  function run(c: CanvasCommand | null | undefined) {
     const slate = slateRef.current
-    if (!slate || !command?.n) return
+    if (!slate || !c?.n || c.n <= lastCommand.current) return
+    lastCommand.current = c.n
     const p = slate.presentation
-    switch (command.op) {
+    switch (c.op) {
       case 'fit':
         slate.controller.scaleToFitAndCenter(undefined, 300)
         return
@@ -132,8 +141,44 @@ export default function SlateCanvas({
         slate.controller.scaleToFitAndCenter(undefined, 300)
         return report(slate, false)
     }
+  }
+
+  useEffect(() => {
+    run(command)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [command?.n])
+
+  // The mailbox (src/lib/mailbox.ts): what the screen sent after the first draw, read through the
+  // Expo modules bridge, because new props don't reach the web view on Android.
+  const lastDocument = useRef(0)
+  useEffect(() => {
+    const bridge = (globalThis as any).ExpoDomWebView
+    if (typeof bridge?.eval !== 'function') return
+    const timer = setInterval(() => {
+      if (!slateRef.current) return
+      let raw: unknown
+      try {
+        raw = bridge.eval(takeExpression(slateKey, lastCommand.current, lastDocument.current))
+      } catch {
+        return
+      }
+      if (typeof raw !== 'string' || !raw) return
+      let mail: Mail
+      try {
+        mail = JSON.parse(raw)
+      } catch {
+        return
+      }
+      if (mail.document && mail.document.n > lastDocument.current) {
+        lastDocument.current = mail.document.n
+        latest.current = mail.document.json
+        void redraw()
+      }
+      for (const c of mail.commands ?? []) run(c)
+    }, 200)
+    return () => clearInterval(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [slateKey])
 
   return (
     <div style={{ position: 'fixed', inset: 0, touchAction: 'none', overflow: 'hidden', WebkitUserSelect: 'none', userSelect: 'none' }}>
