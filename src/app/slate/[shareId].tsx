@@ -1,0 +1,149 @@
+// One slate, read-only. The saved copy shows at once when there is one; the server's copy replaces
+// it when it arrives, and is kept for offline viewing. Native toolbar: fit, present, step through,
+// share.
+import { router, Stack, useLocalSearchParams } from 'expo-router'
+import { useEffect, useMemo, useState } from 'react'
+import { ActivityIndicator, Pressable, Share, StyleSheet, Text, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import SlateCanvas, { type CanvasCommand, type CanvasStep } from '@/components/SlateCanvas'
+import { OfflineError, SignedOutError } from '@/lib/api'
+import { relativeTime } from '@/lib/format'
+import { shareUrl } from '@/lib/links'
+import { cache, useSession } from '@/ui/session'
+import { useTheme } from '@/ui/theme'
+
+type Shown = { name: string; document: any; savedAt: number | null }
+
+export default function SlateScreen() {
+  const { shareId, name: listedName, present } = useLocalSearchParams<{ shareId: string; name?: string; present?: string }>()
+  const { api, ns, session, signOut } = useSession()
+  const t = useTheme()
+  const insets = useSafeAreaInsets()
+  const [shown, setShown] = useState<Shown | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
+  const [ready, setReady] = useState<{ notes: number; steps: number } | null>(null)
+  const [step, setStep] = useState<CanvasStep>({ presenting: false, step: 0, total: 0 })
+  const [command, setCommand] = useState<CanvasCommand>({ n: 0, op: 'fit' })
+  const send = (op: CanvasCommand['op']) => setCommand((c) => ({ n: c.n + 1, op }))
+
+  useEffect(() => {
+    if (!api || !ns || !shareId) return
+    let gone = false
+    ;(async () => {
+      const saved = await cache.getSlate(ns, shareId)
+      if (saved && !gone) setShown({ name: saved.name, document: saved.document, savedAt: saved.savedAt })
+      try {
+        const slate = await api.getSlate(shareId)
+        if (gone) return
+        // Redraw only when the server's copy differs from the one on screen.
+        if (!saved || saved.revision === null || slate.revision !== saved.revision) setShown({ name: slate.name, document: slate.document, savedAt: null })
+        else setShown((s) => (s ? { ...s, savedAt: null } : s))
+        await cache.saveSlate(ns, { shareId, name: slate.name, revision: slate.revision, document: slate.document })
+      } catch (e) {
+        if (gone) return
+        if (e instanceof SignedOutError) {
+          await signOut()
+          router.replace('/welcome')
+        } else if (e instanceof OfflineError) {
+          if (!saved) setProblem('You’re offline, and this slate wasn’t saved on this phone yet.')
+        } else setProblem((e as Error).message)
+      }
+    })()
+    return () => {
+      gone = true
+    }
+  }, [api, ns, shareId, signOut])
+
+  const documentJson = useMemo(() => (shown ? JSON.stringify(shown.document) : ''), [shown?.document])
+
+  const share = () => {
+    if (!session || !shareId) return
+    const url = shareUrl(session.origin, shareId, step.presenting)
+    const title = shown?.name ?? listedName ?? 'Slate'
+    void Share.share({ url, message: `${title}\n${url}`, title })
+  }
+
+  const title = shown?.name ?? listedName ?? ''
+
+  return (
+    <View style={{ flex: 1, backgroundColor: shown?.document?.options?.containerStyle?.backgroundColor ?? t.bg }}>
+      <Stack.Screen
+        options={{
+          title,
+          headerRight: () => (
+            <Pressable testID="share" accessibilityLabel="Share" onPress={share} hitSlop={10}>
+              <Text style={{ color: t.accent, fontSize: 17 }}>Share</Text>
+            </Pressable>
+          ),
+        }}
+      />
+      {documentJson ? (
+        <SlateCanvas
+          documentJson={documentJson}
+          command={command}
+          startPresenting={present === '1'}
+          dom={{ style: { flex: 1 }, scrollEnabled: false, bounces: false, matchContents: false } as any}
+          onReady={async (info) => setReady(info)}
+          onStep={async (s) => setStep(s)}
+          onFailure={async (message) => setProblem(`This slate couldn’t be drawn. ${message}`)}
+        />
+      ) : null}
+
+      {!ready && !problem ? (
+        <View style={s.center} pointerEvents="none">
+          <ActivityIndicator />
+        </View>
+      ) : null}
+      {problem ? (
+        <View style={[s.center, { padding: 32 }]}>
+          <Text testID="slate-problem" style={{ color: t.text, fontSize: 16, textAlign: 'center' }}>
+            {problem}
+          </Text>
+        </View>
+      ) : null}
+
+      {shown?.savedAt ? (
+        <View style={[s.saved, { top: 8, backgroundColor: t.banner }]} pointerEvents="none">
+          <Text style={{ color: t.text, fontSize: 13 }}>Saved copy from {relativeTime(shown.savedAt).toLowerCase()}</Text>
+        </View>
+      ) : null}
+
+      {ready ? (
+        <View style={[s.toolbar, { paddingBottom: Math.max(insets.bottom, 10), backgroundColor: t.card, borderTopColor: t.line }]}>
+          {step.presenting ? (
+            <>
+              <ToolButton id="prev" label="‹ Back" onPress={() => send('prev')} color={t.accent} />
+              <Text testID="step" style={{ color: t.text, fontVariant: ['tabular-nums'] }}>
+                {step.total ? `${step.step + 1} of ${step.total}` : ''}
+              </Text>
+              <ToolButton id="next" label="Next ›" onPress={() => send('next')} color={t.accent} />
+              <ToolButton id="stop" label="Done" onPress={() => send('stop')} color={t.text} />
+            </>
+          ) : (
+            <>
+              <ToolButton id="fit" label="Fit" onPress={() => send('fit')} color={t.accent} />
+              <Text style={{ color: t.muted, fontSize: 13 }}>
+                {ready.notes} note{ready.notes === 1 ? '' : 's'} · read only
+              </Text>
+              <ToolButton id="present" label="Present" onPress={() => send('present')} color={ready.steps > 0 ? t.accent : t.muted} disabled={ready.steps === 0} />
+            </>
+          )}
+        </View>
+      ) : null}
+    </View>
+  )
+}
+
+function ToolButton({ id, label, onPress, color, disabled }: { id: string; label: string; onPress: () => void; color: string; disabled?: boolean }) {
+  return (
+    <Pressable testID={`tool-${id}`} onPress={onPress} disabled={disabled} hitSlop={8} style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1, paddingHorizontal: 6, paddingVertical: 6 })}>
+      <Text style={{ color, fontSize: 17, fontWeight: '600' }}>{label}</Text>
+    </Pressable>
+  )
+}
+
+const s = StyleSheet.create({
+  center: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center' },
+  saved: { position: 'absolute', alignSelf: 'center', borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6 },
+  toolbar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth },
+})

@@ -1,0 +1,82 @@
+#!/usr/bin/env node
+// A disposable account on a TEST Slatebox server for the simulator proof, and its removal.
+//
+//   node scripts/proof/account.mjs create <out.json>   a guest makes two slates, then saves the
+//                                                       account with a random @example.test email
+//   node scripts/proof/account.mjs inspect <out.json>  what the viewer's sign-in page shows (no writes)
+//   node scripts/proof/account.mjs delete <out.json>   signs in and removes the account (users.delete)
+//
+// Needs Playwright (PLAYWRIGHT=/path/to/node_modules/playwright, or installed here). Refuses
+// app.slatebox.com: never write to production.
+import { randomBytes, randomUUID } from 'node:crypto'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+
+const origin = process.env.SLATEBOX_ORIGIN || 'https://test.slatebox.com'
+if (/^https:\/\/(app\.)?slatebox\.com$/.test(origin)) throw new Error('Refusing to write to production.')
+const [cmd, out] = process.argv.slice(2)
+if (!cmd || !out) throw new Error('usage: account.mjs create|inspect|delete <file.json>')
+
+const require = createRequire(import.meta.url)
+const { chromium } = require(process.env.PLAYWRIGHT || 'playwright')
+const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {})
+// A fresh profile every time: no cookie or stored login from any other session.
+const context = await browser.newContext({ viewport: { width: 1200, height: 900 } })
+const page = await context.newPage()
+
+try {
+  if (cmd === 'create') {
+    const shareIds = []
+    for (const template of ['sign-in-outage', 'sign-in-outage']) {
+      await page.goto(`${origin}/new/${template}`)
+      await page.waitForURL(/\/canvas\/[A-Za-z0-9_-]+$/, { timeout: 90_000 })
+      shareIds.push(new URL(page.url()).pathname.split('/').pop())
+      await page.waitForTimeout(2500)
+    }
+    const email = `viewer-proof-${randomUUID().slice(0, 8)}@example.test`
+    const password = randomBytes(18).toString('base64url')
+    await page.goto(`${origin}/profile`)
+    const claim = page.getByTestId('guest-account-claim')
+    await claim.getByLabel('Email address').fill(email)
+    await claim.locator('input[type=password]').fill(password)
+    await claim.getByRole('button', { name: 'Save my Slatebox' }).click()
+    await page.waitForFunction(() => window.Meteor?.user()?.isAnonymous === false, null, { timeout: 30_000 })
+    const userId = await page.evaluate(() => window.Meteor.userId())
+    writeFileSync(out, JSON.stringify({ origin, email, password, userId, shareIds, createdAt: new Date().toISOString() }, null, 2), { mode: 0o600 })
+    console.log(JSON.stringify({ origin, userId, shareIds, email }))
+  } else if (cmd === 'inspect') {
+    const url = `${origin}/oauth/authorize?client_id=slatebox-viewer&response_type=code&redirect_uri=${encodeURIComponent('com.slatebox.viewer://oauth')}&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256&state=inspect&scope=slates%3Aread`
+    await page.goto(url)
+    await page.waitForTimeout(6000)
+    console.log(page.url())
+    const fields = await page.$$eval('input,button,a[role=button],[role=tab]', (els) =>
+      els.filter((e) => e.offsetParent !== null).map((e) => `${e.tagName} type=${e.getAttribute('type')} name=${e.getAttribute('name')} label=${e.getAttribute('aria-label')} ph=${e.getAttribute('placeholder')} text=${(e.textContent || '').trim().slice(0, 40)}`)
+    )
+    console.log(fields.join('\n'))
+    await page.screenshot({ path: out.replace(/\.json$/, '') + '-signin.png' })
+  } else if (cmd === 'delete') {
+    const acct = JSON.parse(readFileSync(out, 'utf8'))
+    if (acct.origin !== origin) throw new Error(`The account is on ${acct.origin}; set SLATEBOX_ORIGIN.`)
+    await page.goto(`${origin}/`)
+    await page.waitForFunction(() => !!window.Meteor, null, { timeout: 60_000 })
+    const result = await page.evaluate(
+      async ({ email, password }) => {
+        await new Promise((resolve, reject) => window.Meteor.loginWithPassword(email, password, (e) => (e ? reject(e) : resolve())))
+        const id = window.Meteor.userId()
+        await window.Meteor.callAsync('users.delete')
+        return id
+      },
+      { email: acct.email, password: acct.password }
+    )
+    if (result !== acct.userId) throw new Error(`Signed in as ${result}, expected ${acct.userId}`)
+    // Proof the account is gone: the same sign-in is refused now.
+    const refused = await page.evaluate(
+      ({ email, password }) => new Promise((resolve) => window.Meteor.loginWithPassword(email, password, (e) => resolve(!!e))),
+      { email: acct.email, password: acct.password }
+    )
+    if (!refused) throw new Error('The account still signs in after users.delete')
+    console.log(JSON.stringify({ deleted: acct.userId, signInRefused: refused }))
+  } else throw new Error(`unknown command ${cmd}`)
+} finally {
+  await browser.close()
+}

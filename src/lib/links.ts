@@ -1,0 +1,47 @@
+// Slate links: what the share sheet sends, and what the app opens when someone taps a Slatebox link.
+//   https://<server>/canvas/<shareId>[/<nodeId>[/<asEmbed>]]   a slate
+//   https://<server>/present/<shareId>                         a slate, presenting
+//   <scheme>://open?server=<origin>&slate=<shareId>[&present=1]  the same, from the app scheme
+// The OAuth return (<scheme>://oauth) is not a slate link.
+
+export type SlateLink = { origin: string; shareId: string; present: boolean; nodeId?: string }
+
+const SHARE_ID = /^[A-Za-z0-9_-]{1,80}$/
+
+export function parseSlateLink(raw: string, scheme: string): SlateLink | null {
+  let url: URL
+  try {
+    url = new URL(raw)
+  } catch {
+    return null
+  }
+  if (url.protocol === `${scheme}:`) {
+    if (url.host !== 'open' && url.pathname.replace(/^\/+/, '') !== 'open') return null
+    const server = url.searchParams.get('server')
+    const shareId = url.searchParams.get('slate')
+    if (!server || !shareId || !SHARE_ID.test(shareId)) return null
+    let origin: URL
+    try {
+      origin = new URL(server)
+    } catch {
+      return null
+    }
+    if (origin.protocol !== 'https:') return null
+    return { origin: origin.origin, shareId, present: url.searchParams.get('present') === '1' }
+  }
+  if (url.protocol !== 'https:') return null
+  const parts = url.pathname.split('/').filter(Boolean)
+  if (parts[0] === 'canvas' && parts[1] && SHARE_ID.test(parts[1])) {
+    const link: SlateLink = { origin: url.origin, shareId: parts[1], present: false }
+    if (parts[2] && SHARE_ID.test(parts[2])) link.nodeId = parts[2]
+    return link
+  }
+  if (parts[0] === 'present' && parts[1] && SHARE_ID.test(parts[1]) && parts.length === 2)
+    return { origin: url.origin, shareId: parts[1], present: true }
+  return null
+}
+
+/** The web address the share sheet sends: it opens in the app for people who have it, the browser otherwise. */
+export function shareUrl(origin: string, shareId: string, present = false): string {
+  return `${origin}/${present ? 'present' : 'canvas'}/${encodeURIComponent(shareId)}`
+}

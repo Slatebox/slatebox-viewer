@@ -1,0 +1,68 @@
+# Simulator proof: choose a server, sign in through the system browser, list slates, open one
+# read-only, present it. Run with scripts/proof/run-ios.sh (EMAIL, PASSWORD, SERVER, SLATE_ID).
+appId: com.slatebox.viewer
+---
+- launchApp:
+    clearState: true
+    clearKeychain: true
+- extendedWaitUntil:
+    visible:
+      id: "sign-in"
+    timeout: 30000
+- takeScreenshot: 01-welcome-cloud
+- tapOn:
+    id: "change-server"
+- tapOn:
+    id: "server-address"
+- inputText: ${SERVER}
+- tapOn:
+    id: "server-connect"
+- extendedWaitUntil:
+    visible: ".*${SERVER}.*"
+    timeout: 20000
+- takeScreenshot: 02-welcome-team-server
+- tapOn:
+    id: "sign-in"
+# iOS asks before an app opens a sign-in page in the system browser.
+- runFlow:
+    when:
+      visible: "Continue"
+    commands:
+      - takeScreenshot: 03-ios-asks
+      - tapOn: "Continue"
+- extendedWaitUntil:
+    visible: "Connect an app"
+    timeout: 30000
+# Signed out on the web: sign in first (skipped when the browser already has a sign-in).
+- runFlow:
+    when:
+      visible: "Sign in to connect Slatebox viewer"
+    file: sign-in-on-web.yaml
+- extendedWaitUntil:
+    visible: "Allow"
+    timeout: 30000
+- takeScreenshot: 06-consent-allow
+- tapOn: "Allow"
+- extendedWaitUntil:
+    visible:
+      id: "slate-${SLATE_ID}"
+    timeout: 30000
+- takeScreenshot: 07-my-slates
+- tapOn:
+    id: "slate-${SLATE_ID}"
+- extendedWaitUntil:
+    visible:
+      id: "tool-fit"
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: 08-slate-read-only
+- tapOn:
+    id: "tool-present"
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: 09-presenting
+- tapOn:
+    id: "tool-next"
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: 10-presenting-next

@@ -1,0 +1,51 @@
+# The web sign-in page inside the system browser sheet (used by sign-in-and-view.yaml).
+appId: com.slatebox.viewer
+---
+- takeScreenshot: 04-consent-sign-in-first
+- tapOn: "Sign in"
+- extendedWaitUntil:
+    visible: "Email address.*"
+    timeout: 30000
+- waitForAnimationToEnd
+# The field itself (40 pt tall), not its floating label (23 pt), which shares its name.
+- tapOn:
+    text: "Email address.*"
+    height: 40
+    tolerance: 8
+- waitForAnimationToEnd
+- eraseText
+- inputText: ${EMAIL}
+- assertVisible: ${EMAIL}
+# On to the password with the keyboard's Next: the field sits under the keyboard toolbar.
+- tapOn: "Next"
+- waitForAnimationToEnd
+- eraseText
+- inputText: ${PASSWORD}
+- assertNotVisible: ".*${PASSWORD}.*"
+- tapOn: "Done"
+- waitForAnimationToEnd
+- takeScreenshot: 05-sign-in-page
+# The password form's submit button (the passkey button below it starts with "Sign in" too).
+- tapOn:
+    text: "Sign in"
+    above: "Sign in with a passkey"
+# If iOS offers a passkey sheet instead, close it and submit the password form.
+- runFlow:
+    when:
+      visible: "Use Security key"
+    commands:
+      - tapOn:
+          point: "90%,53%"
+      - waitForAnimationToEnd
+      - tapOn:
+          text: "Sign in"
+          above: "Sign in with a passkey"
+# Signed in: iOS may offer to save the password first (not on a test phone).
+- extendedWaitUntil:
+    visible: "Not Now|Allow"
+    timeout: 30000
+- runFlow:
+    when:
+      visible: "Not Now"
+    commands:
+      - tapOn: "Not Now"

@@ -1,0 +1,21 @@
+// The app's identity, in one place. Everything that names the app reads it from here: the native
+// bundle and package IDs (app.config.js), the sign-in scheme and redirect (src/lib/oauth.ts), and the
+// OAuth client the server knows the app as.
+//
+// bundleId is a PLACEHOLDER until the owner registers the app with Apple and Google. It cannot change
+// after the first store release. The server must list the same redirect in settings.mobile.redirects
+// (web/app/server/oauth/viewer.mjs in the app repo); the bare scheme form `com.slatebox.viewer` is enough.
+const bundleId = 'com.slatebox.viewer'
+
+module.exports = Object.freeze({
+  name: 'Slatebox',
+  slug: 'slatebox-viewer',
+  bundleId,
+  // The sign-in comes back on the app's own scheme: the bundle ID, as the server expects.
+  scheme: bundleId,
+  redirectUri: `${bundleId}://oauth`,
+  // The first-party public client every Slatebox server pre-registers for this app.
+  clientId: 'slatebox-viewer',
+  scopes: ['slates:read'],
+  cloudOrigin: 'https://app.slatebox.com',
+})
