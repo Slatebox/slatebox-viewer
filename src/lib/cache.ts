@@ -2,6 +2,7 @@
 // so they open with no connection. Signing out removes that account's copies. Pure: the file store
 // is passed in (src/platform/files.ts on the phone, a Map in the tests).
 import type { SlateSummary } from './api'
+import type { Deck } from './deck'
 
 export type FileStore = {
   read(name: string): Promise<string | null>
@@ -10,7 +11,7 @@ export type FileStore = {
   list(): Promise<string[]>
 }
 
-export type CachedSlate = { shareId: string; name: string; revision: number | null; document: any; savedAt: number; openedAt: number }
+export type CachedSlate = { shareId: string; name: string; revision: number | null; document: any; deck?: Deck | null; savedAt: number; openedAt: number }
 export type CachedList = { slates: SlateSummary[]; savedAt: number }
 
 type Index = { slates: { shareId: string; name: string; openedAt: number; savedAt: number }[] }
@@ -46,7 +47,7 @@ export function createCache(store: FileStore, opts: { maxSlates?: number; now?: 
     getList: (ns: string) => readJson<CachedList>(listName(ns)),
 
     /** Keeps a slate for offline viewing; the oldest-opened beyond `max` are dropped. */
-    async saveSlate(ns: string, slate: { shareId: string; name: string; revision: number | null; document: any }) {
+    async saveSlate(ns: string, slate: { shareId: string; name: string; revision: number | null; document: any; deck?: Deck | null }) {
       const at = now()
       const entry: CachedSlate = { ...slate, savedAt: at, openedAt: at }
       await store.write(slateName(ns, slate.shareId), JSON.stringify(entry))

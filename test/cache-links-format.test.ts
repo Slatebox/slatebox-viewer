@@ -32,6 +32,12 @@ describe('cache', () => {
     expect((await cache.recent(ns)).map((s) => s.shareId)).toEqual(['a', 'b'])
     expect((await cache.getSlate(ns, 'a'))?.document).toEqual({ nodes: [3] })
   })
+  it('keeps a slate\'s deck with it, so Present plays it offline', async () => {
+    const cache = createCache(memoryStore())
+    const deck = { presentationId: 'p1', version: 1, style: null, steps: [{ layout: 'group', kicker: '', caption: '', nodeIds: ['n1'], box: null, fill: 0.86, hide: [], duration: 3200 }] }
+    await cache.saveSlate(ns, { shareId: 'a', name: 'A', revision: 1, document: { nodes: [] }, deck })
+    expect((await cache.getSlate(ns, 'a'))?.deck).toEqual(deck)
+  })
   it('drops the oldest beyond the limit, files too', async () => {
     const store = memoryStore()
     const cache = createCache(store, { maxSlates: 2 })

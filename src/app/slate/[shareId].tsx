@@ -7,6 +7,7 @@ import { ActivityIndicator, AppState, Pressable, Share, StyleSheet, Text, View }
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import SlateCanvas, { type CanvasCommand, type CanvasStep } from '@/components/SlateCanvas'
 import { OfflineError, SignedOutError } from '@/lib/api'
+import { withDeck, type Deck } from '@/lib/deck'
 import { createLiveWatcher, type LiveMode } from '@/lib/live'
 import { relativeTime } from '@/lib/format'
 import { shareUrl } from '@/lib/links'
@@ -14,7 +15,7 @@ import { canvasMailbox } from '@/ui/mailbox'
 import { cache, useSession } from '@/ui/session'
 import { useTheme } from '@/ui/theme'
 
-type Shown = { name: string; document: any; savedAt: number | null; revision: number | null }
+type Shown = { name: string; document: any; deck: Deck | null; savedAt: number | null; revision: number | null }
 
 export default function SlateScreen() {
   const { shareId, name: listedName, present } = useLocalSearchParams<{ shareId: string; name?: string; present?: string }>()
@@ -38,21 +39,27 @@ export default function SlateScreen() {
   const presenting = useRef(false)
   presenting.current = step.presenting
   const watcher = useRef<ReturnType<typeof createLiveWatcher> | null>(null)
+  // The slate's deck, or none: a deck that can't be read never keeps the slate from showing.
+  const deckOf = (id: string): Promise<Deck | null> => (api ? api.presentation(id).catch(() => null) : Promise.resolve(null))
 
   useEffect(() => {
     if (!api || !ns || !shareId) return
     let gone = false
     ;(async () => {
       const saved = await cache.getSlate(ns, shareId)
-      if (saved && !gone) setShown({ name: saved.name, document: saved.document, savedAt: saved.savedAt, revision: saved.revision })
+      if (saved && !gone) setShown({ name: saved.name, document: saved.document, deck: saved.deck ?? null, savedAt: saved.savedAt, revision: saved.revision })
       try {
-        const slate = await api.getSlate(shareId)
+        // The deck alongside the slate: Present plays it. Without one (or if it can't be read), Present
+        // steps through the notes.
+        const [slate, deck] = await Promise.all([api.getSlate(shareId), deckOf(shareId)])
         if (gone) return
         watcher.current?.shown(slate.revision)
-        // Redraw only when the server's copy differs from the one on screen.
-        if (!saved || saved.revision === null || slate.revision !== saved.revision) setShown({ name: slate.name, document: slate.document, savedAt: null, revision: slate.revision })
+        // Redraw only when the server's copy (or its deck) differs from the one on screen.
+        const sameDeck = JSON.stringify(deck) === JSON.stringify(saved?.deck ?? null)
+        if (!saved || saved.revision === null || slate.revision !== saved.revision || !sameDeck)
+          setShown({ name: slate.name, document: slate.document, deck, savedAt: null, revision: slate.revision })
         else setShown((s) => (s ? { ...s, savedAt: null } : s))
-        await cache.saveSlate(ns, { shareId, name: slate.name, revision: slate.revision, document: slate.document })
+        await cache.saveSlate(ns, { shareId, name: slate.name, revision: slate.revision, document: slate.document, deck })
       } catch (e) {
         if (gone) return
         if (e instanceof SignedOutError) {
@@ -80,13 +87,14 @@ export default function SlateScreen() {
       onMode: (m) => !gone && setLive(m),
       onChange: async () => {
         try {
-          const slate = await api.getSlate(shareId)
+          // A restyle on the web changes the deck with the slate: read both again.
+          const [slate, deck] = await Promise.all([api.getSlate(shareId), deckOf(shareId)])
           if (gone) return
           w.shown(slate.revision)
-          const next: Shown = { name: slate.name, document: slate.document, savedAt: null, revision: slate.revision }
+          const next: Shown = { name: slate.name, document: slate.document, deck, savedAt: null, revision: slate.revision }
           if (presenting.current) setHeld(next)
           else setShown(next)
-          await cache.saveSlate(ns, { shareId, name: slate.name, revision: slate.revision, document: slate.document })
+          await cache.saveSlate(ns, { shareId, name: slate.name, revision: slate.revision, document: slate.document, deck })
         } catch {
           /* the next edit, or the next poll, tries again */
         }
@@ -111,7 +119,8 @@ export default function SlateScreen() {
     }
   }, [step.presenting, held])
 
-  const documentJson = useMemo(() => (shown ? JSON.stringify(shown.document) : ''), [shown?.document])
+  // The deck rides with the document, so it reaches the canvas the same way (prop or mailbox).
+  const documentJson = useMemo(() => (shown ? JSON.stringify(withDeck(shown.document, shown.deck)) : ''), [shown?.document, shown?.deck])
   // The canvas reads newer copies from the mailbox too (props don't reach it on Android).
   useEffect(() => {
     if (shareId && documentJson) canvasMailbox.document(shareId, documentJson)

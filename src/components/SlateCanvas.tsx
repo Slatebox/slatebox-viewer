@@ -7,6 +7,7 @@ import { Slatebox } from 'slateboxjs'
 import 'slateboxjs/style.css'
 import { takeExpression, type Mail, type MailCommand } from '../lib/mailbox'
 import { presentationSteps, readOnlyDocument, viewerSlateOptions } from '../lib/readonly'
+import { createDeckPlayer, splitDeck, type Box, type DeckPlayer } from '../lib/deck'
 
 export type CanvasCommand = MailCommand
 export type CanvasStep = { presenting: boolean; step: number; total: number }
@@ -34,6 +35,21 @@ export default function SlateCanvas({
   const slateRef = useRef<any>(null)
   const drawn = useRef<string>('')
   const [failed, setFailed] = useState(false)
+  // The slate's presentation deck, when the server gave one: Present plays it (the web's steps and
+  // camera); without one Present steps through the notes (the engine's own presentation).
+  const deck = useRef<DeckPlayer | null>(null)
+
+  // A copy as it arrives (the document, with its deck alongside): what the engine draws, and the deck.
+  function prepare(json: string) {
+    const { document, deck: plan } = splitDeck(JSON.parse(json))
+    const doc = readOnlyDocument(document)
+    return { doc, plan }
+  }
+  function playDeckOf(slate: any, plan: ReturnType<typeof prepare>['plan'], doc: any) {
+    deck.current?.stop()
+    deck.current = plan ? createDeckPlayer(plan, doc, deckView(slate)) : null
+  }
+  const stepsOf = (slate: any) => deck.current?.total() ?? presentationSteps(slate)
 
   // The newest copy of the slate, from the prop or the mailbox.
   const latest = useRef(documentJson)
@@ -54,9 +70,10 @@ export default function SlateCanvas({
       while (slateRef.current === slate && latest.current && drawn.current !== latest.current) {
         const json = latest.current
         drawn.current = json
-        const doc = readOnlyDocument(JSON.parse(json))
+        const { doc, plan } = prepare(json)
         await slate.loadJSON(JSON.stringify(doc), false, true)
-        void onReady({ notes: doc.nodes.length, steps: presentationSteps(slate) })
+        playDeckOf(slate, plan, doc)
+        void onReady({ notes: doc.nodes.length, steps: stepsOf(slate) })
       }
     } catch (e: any) {
       void onFailure(String(e?.message || e))
@@ -75,19 +92,21 @@ export default function SlateCanvas({
     ;(async () => {
       try {
         const json = latest.current
-        const doc = readOnlyDocument(JSON.parse(json))
+        const { doc, plan } = prepare(json)
         const slate: any = await new (Slatebox as any).slate(viewerSlateOptions(doc, host.current), {}).init()
         if (gone) return slate.destroy?.()
         await slate.loadJSON(JSON.stringify(doc))
         if (gone) return slate.destroy?.()
         drawn.current = json
         slateRef.current = slate
-        const steps = presentationSteps(slate)
+        playDeckOf(slate, plan, doc)
+        const steps = stepsOf(slate)
         slate.controller.scaleToFitAndCenter(() => {
           requestAnimationFrame(() => {
             void onReady({ notes: doc.nodes.length, steps })
             if (startPresenting && steps > 0) {
-              slate.presentation.start(600)
+              if (deck.current) deck.current.start(600)
+              else slate.presentation.start(600)
               report(slate, true)
             }
             // A newer copy arrived while the engine started.
@@ -101,6 +120,8 @@ export default function SlateCanvas({
     })()
     return () => {
       gone = true
+      deck.current?.stop()
+      deck.current = null
       slateRef.current?.destroy?.()
       slateRef.current = null
       drawn.current = ''
@@ -111,6 +132,8 @@ export default function SlateCanvas({
 
   function report(slate: any, presenting: boolean) {
     setTimeout(() => {
+      const d = deck.current
+      if (d) return void onStep({ presenting, step: Math.max(0, d.current()), total: d.total() })
       const p = slate.presentation
       void onStep({ presenting, step: p?.getCurrentStep?.() ?? 0, total: p?.getTotalSteps?.() ?? 0 })
     }, 650)
@@ -122,7 +145,8 @@ export default function SlateCanvas({
     const slate = slateRef.current
     if (!slate || !c?.n || c.n <= lastCommand.current) return
     lastCommand.current = c.n
-    const p = slate.presentation
+    // The deck when there is one, else the engine's step-through of the notes.
+    const p = deck.current ?? slate.presentation
     switch (c.op) {
       case 'fit':
         slate.controller.scaleToFitAndCenter(undefined, 300)
@@ -185,4 +209,65 @@ export default function SlateCanvas({
       <div ref={host} data-testid="slate-canvas" style={{ width: '100%', height: '100%', opacity: failed ? 0 : 1 }} />
     </div>
   )
+}
+
+// The canvas as the deck player sees it: its size, a camera that tweens the engine's viewbox, and
+// notes shown or hidden (a worn style's cards and captions of other steps).
+function deckView(slate: any) {
+  let raf: number | null = null
+  return {
+    viewport() {
+      const size = slate.panZoom?.getViewportSize?.()
+      if (size?.w && size?.h) return { w: size.w, h: size.h }
+      return { w: window.innerWidth, h: window.innerHeight }
+    },
+    moveTo(to: Box, duration: number) {
+      const canvas = slate.canvas
+      const set = (b: Box) => {
+        try {
+          canvas.viewbox(b.x, b.y, b.width, b.height)
+        } catch {
+          /* best effort, like the engine's own presentation */
+        }
+      }
+      if (raf != null) cancelAnimationFrame(raf)
+      raf = null
+      let from: Box | null = null
+      try {
+        const vb = canvas.viewbox()
+        from = { x: vb.x, y: vb.y, width: vb.width, height: vb.height }
+      } catch {
+        from = null
+      }
+      if (!from || !duration || duration <= 0) return set(to)
+      const start = from
+      const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2)
+      let t0: number | null = null
+      const tick = (now: number) => {
+        if (t0 === null) t0 = now
+        const e = ease(Math.min(1, (now - t0) / duration))
+        set({
+          x: start.x + (to.x - start.x) * e,
+          y: start.y + (to.y - start.y) * e,
+          width: start.width + (to.width - start.width) * e,
+          height: start.height + (to.height - start.height) * e,
+        })
+        raf = e < 1 ? requestAnimationFrame(tick) : null
+      }
+      raf = requestAnimationFrame(tick)
+    },
+    hide(hidden: Set<string>) {
+      for (const node of slate.nodes?.allNodes ?? []) {
+        const el: any = node?.svgGroup?.node ?? document.querySelector(`g[data-node-id="${CSS.escape(String(node?.id))}"]`)
+        if (!el?.style) continue
+        el.style.transition = 'opacity .4s ease'
+        el.style.opacity = hidden.has(String(node.id)) ? '0' : ''
+      }
+      // A line to or from a hidden note goes with it.
+      document.querySelectorAll('[data-source-node-id]').forEach((line: any) => {
+        const off = hidden.has(line.getAttribute('data-source-node-id')) || hidden.has(line.getAttribute('data-target-node-id'))
+        line.style.opacity = off ? '0' : ''
+      })
+    },
+  }
 }

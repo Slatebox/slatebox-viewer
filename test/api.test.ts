@@ -41,6 +41,18 @@ describe('api', () => {
     expect(await h.api.getSlate('a1')).toEqual({ shareId: 'a1', name: 'Plan', revision: 4, url: `${origin}/canvas/a1`, document: { nodes: [] } })
     expect(h.calls[0].url).toBe(`${origin}/api/v1/slates/a1?include=full&limit=1`)
   })
+  it('reads the slate\'s deck, and none when it has none', async () => {
+    const deck = { presentationId: 'p1', version: 2, style: null, steps: [{ step: 0, layout: 'group', caption: 'Hi', nodeIds: ['n1'], box: null, fill: 0.86, hide: [], duration: 3200 }] }
+    const h = harness((url) => (url.includes('/a1/') ? { status: 200, body: deck } : { status: 404, body: { error: { code: 'not_found', message: 'none' } } }))
+    expect((await h.api.presentation('a1'))?.steps[0].nodeIds).toEqual(['n1'])
+    expect(h.calls[0].url).toBe(`${origin}/api/v1/slates/a1/presentation`)
+    expect(await h.api.presentation('b2')).toBeNull()
+    // A server that can't say which notes a step shows: Present steps through the notes instead.
+    const old = harness(() => ({ status: 200, body: { steps: [{ step: 0, layout: 'group', caption: 'x', notes: 3 }] } }))
+    expect(await old.api.presentation('a1')).toBeNull()
+    const refused = harness(() => ({ status: 500, body: {} }))
+    await expect(refused.api.presentation('a1')).rejects.toBeInstanceOf(ApiError)
+  })
   it('refreshes once on 401 and retries with the new token', async () => {
     const h = harness((_url, auth) => (auth === 'Bearer at1' ? { status: 401, body: {} } : { status: 200, body: { id: 'u1', name: 'Ann', email: 'a@x.test', team: null } }))
     expect(await h.api.me()).toEqual({ id: 'u1', name: 'Ann', email: 'a@x.test', team: null })

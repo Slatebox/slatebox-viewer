@@ -1,7 +1,8 @@
 // The read API the viewer uses: /api/v1 with a viewer token (account.get, slates.list, slates.get,
-// slates.live). The token is refreshed once, shared by every call waiting on it, when it is about to
+// presentations.get, slates.live). The token is refreshed once, shared by every call waiting on it, when it is about to
 // lapse or the server answers 401. Pure: fetch and the token store are passed in.
 import { needsRefresh, OAuthError, type TokenSet } from './oauth'
+import { deckFrom, type Deck } from './deck'
 
 export type Account = { id: string; name: string; email: string | null; team: { name?: string } | null }
 
@@ -150,6 +151,19 @@ export function createApi(deps: ApiDeps) {
     async revision(shareId: string): Promise<number | null> {
       const b = await call(`/slates/${enc(shareId)}`, { limit: 1, fields: 'id' })
       return typeof b?.revision === 'number' ? b.revision : null
+    },
+    /**
+     * The slate's presentation deck (presentations.get: the reader's own latest, else the slate's
+     * published one), or null when it has none or the server can't say which notes each step shows.
+     */
+    async presentation(shareId: string): Promise<Deck | null> {
+      try {
+        return deckFrom(await call(`/slates/${enc(shareId)}/presentation`))
+      } catch (e) {
+        // No deck yet (404), or a server whose viewer sign-in doesn't read decks (403).
+        if (e instanceof ApiError && (e.status === 404 || e.status === 403)) return null
+        throw e
+      }
     },
     live(shareId: string): Promise<LiveSeat> {
       return call(`/slates/${enc(shareId)}/live`)
