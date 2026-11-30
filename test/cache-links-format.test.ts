@@ -124,8 +124,8 @@ describe('read-only document', () => {
 })
 
 describe('account links', () => {
-  it('sends account deletion to the signed-in server\'s Profile page', () => {
-    expect(deleteAccountUrl('https://app.slatebox.com')).toBe('https://app.slatebox.com/profile')
-    expect(deleteAccountUrl('https://slates.example.com:8443')).toBe('https://slates.example.com:8443/profile')
+  it('sends account deletion to the signed-in server\'s Profile page, through its sign-in page', () => {
+    expect(deleteAccountUrl('https://app.slatebox.com')).toBe('https://app.slatebox.com/login?to=profile')
+    expect(deleteAccountUrl('https://slates.example.com:8443')).toBe('https://slates.example.com:8443/login?to=profile')
   })
 })

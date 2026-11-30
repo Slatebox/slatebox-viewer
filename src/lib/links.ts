@@ -52,6 +52,13 @@ export function shareUrl(origin: string, shareId: string, present = false): stri
 export const SUPPORT_URL = 'https://slatebox.com/support/'
 export const PRIVACY_URL = 'https://slatebox.com/privacy/'
 
+//
+// The app's browser is never signed in to the web (the web keeps its session in its own storage), and
+// a fresh visit to /profile starts a guest instead, which a phone can't use. So Delete account goes
+// through the sign-in page, which returns to Profile (/login?to=profile; straight there when already
+// signed in). A server older than that returns home after signing in.
 export function deleteAccountUrl(origin: string): string {
-  return new URL('/profile', origin).toString()
+  const url = new URL('/login', origin)
+  url.searchParams.set('to', 'profile')
+  return url.toString()
 }
