@@ -1,5 +1,9 @@
 # Slatebox for iOS and Android
 
+[![CI](https://github.com/Slatebox/slatebox-viewer/actions/workflows/ci.yml/badge.svg)](https://github.com/Slatebox/slatebox-viewer/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Slatebox/slatebox-viewer/badge)](https://scorecard.dev/viewer/?uri=github.com/Slatebox/slatebox-viewer)
+
 The Slatebox mobile app: open your team's slates, present them, share them, and add photos to them, even when
 you're offline (viewing). Adding a photo is its **one write**: it never changes, moves, shares or deletes anything
 else on a slate; for that, open the slate on the web.
@@ -35,6 +39,20 @@ It's built for the phone, not as a wrapper around the web app:
   app checks that the address really is a Slatebox server (its OAuth metadata names the same origin) before using it.
   Each server keeps its own sign-in.
 
+Part of [Slatebox](https://slatebox.com), the free and open source team canvas: the app and server are in
+[Slatebox/slatebox](https://github.com/Slatebox/slatebox), the canvas engine is
+[Slatebox/slateboxjs](https://github.com/Slatebox/slateboxjs), and the guides are at
+[docs.slatebox.com](https://docs.slatebox.com).
+
+## Get help, contribute, report a security problem
+
+- **Questions and ideas:** [Slatebox support](https://support.slatebox.com) (see [SUPPORT.md](SUPPORT.md)).
+- **Bugs and feature requests for the mobile app:** [open an issue](https://github.com/Slatebox/slatebox-viewer/issues/new/choose).
+- **Contributing:** start with [CONTRIBUTING.md](CONTRIBUTING.md). Quick start, no phone or server needed:
+  `npm install && npm run check`.
+- **Security problems:** privately, never in an issue. See [SECURITY.md](SECURITY.md).
+- **Changes:** [CHANGELOG.md](CHANGELOG.md).
+
 ## Sign-in
 
 The app signs in through the **system browser** (`ASWebAuthenticationSession` on iOS, Custom Tabs on Android),
@@ -67,7 +85,7 @@ The app ID `com.slatebox.viewer` is final: it is the iOS bundle ID and the Andro
 
 ## Develop
 
-Node 22+ (the build Mac uses 25), Xcode 26, and CocoaPods for iOS.
+Node 22 or later. For iOS: macOS, Xcode 26 and CocoaPods. For Android, see [Android](#android).
 
 ```sh
 npm install
@@ -85,10 +103,11 @@ expo-secure-store, expo-file-system), and `src/app/` holds the screens (expo-rou
 
 ## Simulator proof
 
-`scripts/proof/` signs in for real against a **test** server and records screenshots:
+`scripts/proof/` signs in for real against a **test** server and records screenshots. The proofs make disposable
+accounts with a maintainer's test credentials; contributors don't need to run them.
 
 ```sh
-# On the build Mac, with a booted simulator and a Release build installed:
+# On a Mac with a booted simulator and a Release build installed:
 node scripts/proof/account.mjs create /secure/dir/account.json     # disposable account (refuses production)
 ACCOUNT=/secure/dir/account.json OUT=/tmp/proof scripts/proof/run-ios.sh
 node scripts/proof/account.mjs delete /secure/dir/account.json     # remove it afterwards
@@ -106,8 +125,8 @@ node scripts/proof/photo-e2e.mjs /secure/dir      # SLATEBOX_ORIGIN defaults to 
 
 ## Android
 
-JDK 21 and the Android SDK (platform 37, build-tools 37, NDK 27.1, an API 36 arm64 system image). The build Mac
-keeps them in `~/slatebox-viewer-tools` (`android-env.sh` sets `JAVA_HOME`, `ANDROID_HOME` and `PATH`).
+JDK 21 and the Android SDK (platform 37, build-tools 37, NDK 27.1, an API 36 arm64 system image), with
+`JAVA_HOME` and `ANDROID_HOME` set and the SDK's `platform-tools` and `emulator` on your `PATH`.
 
 ```sh
 npx expo prebuild --platform android
@@ -171,4 +190,4 @@ and Play App Signing key's SHA-256 fingerprints (`web/app/server/mobile/app-link
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). Contributions are welcome under the same license ([CONTRIBUTING.md](CONTRIBUTING.md)).

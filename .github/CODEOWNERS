@@ -1,0 +1,15 @@
+# Code owners are asked to review pull requests that touch their paths. Review is not a
+# merge gate here: maintainers land changes by hand (CONTRIBUTING.md). This file says who looks.
+
+*                @TimHeckel
+
+# Sign-in, token storage and the app's identity.
+/src/lib/oauth.ts         @TimHeckel
+/src/platform/secure.ts   @TimHeckel
+/identity.js              @TimHeckel
+
+# Build, signing, CI and repository policy.
+/plugins/        @TimHeckel
+/eas.json        @TimHeckel
+/.github/        @TimHeckel
+/SECURITY.md     @TimHeckel

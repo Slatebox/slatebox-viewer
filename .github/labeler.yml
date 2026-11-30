@@ -1,0 +1,67 @@
+# Labels for pull requests, by changed path (applied by .github/workflows/triage.yml).
+"area: sign-in":
+  - changed-files:
+      - any-glob-to-any-file:
+          - src/lib/oauth.ts
+          - src/lib/server.ts
+          - src/app/oauth.tsx
+          - src/app/server.tsx
+          - src/app/welcome.tsx
+          - src/app/account.tsx
+          - src/platform/secure.ts
+          - src/platform/crypto.ts
+          - identity.js
+          - identity.d.ts
+"area: canvas":
+  - changed-files:
+      - any-glob-to-any-file:
+          - src/components/**
+          - src/lib/mailbox.ts
+          - src/lib/readonly.ts
+          - src/ui/mailbox.ts
+"area: photos":
+  - changed-files:
+      - any-glob-to-any-file:
+          - src/lib/photo.ts
+          - src/platform/photos.ts
+"area: offline":
+  - changed-files:
+      - any-glob-to-any-file:
+          - src/lib/cache.ts
+          - src/platform/files.ts
+"area: live":
+  - changed-files:
+      - any-glob-to-any-file:
+          - src/lib/live.ts
+"area: present":
+  - changed-files:
+      - any-glob-to-any-file:
+          - src/lib/deck.ts
+          - src/app/present/**
+"area: ios":
+  - changed-files:
+      - any-glob-to-any-file:
+          - scripts/proof/run-ios.sh
+          - scripts/proof/maestro/*.yaml
+"area: android":
+  - changed-files:
+      - any-glob-to-any-file:
+          - plugins/**
+          - scripts/proof/run-android.sh
+          - scripts/proof/maestro/android/**
+"area: build":
+  - changed-files:
+      - any-glob-to-any-file:
+          - app.config.js
+          - eas.json
+          - package.json
+          - package-lock.json
+          - tsconfig.json
+documentation:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "**/*.md"
+github-actions:
+  - changed-files:
+      - any-glob-to-any-file:
+          - .github/**

@@ -1,0 +1,44 @@
+# Dependabot version updates: weekly, grouped, few pull requests. Security updates are
+# switched on in the repository settings and are not grouped. Dependabot pull requests land
+# like any other: a maintainer checks them and pushes them (CONTRIBUTING.md).
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    labels: [dependencies]
+    commit-message:
+      prefix: "chore(deps)"
+    ignore:
+      # Expo SDK and React Native move together, by hand, with `npx expo install --fix`
+      # and a device check. Dependabot would bump them one at a time.
+      - dependency-name: "expo"
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: "expo-*"
+        update-types: [version-update:semver-major, version-update:semver-minor]
+      - dependency-name: "react"
+      - dependency-name: "react-dom"
+      - dependency-name: "react-native"
+      - dependency-name: "react-native-*"
+      - dependency-name: "@types/react"
+      # The canvas engine is bumped by hand with the Slatebox app (Slatebox/slateboxjs).
+      - dependency-name: "slateboxjs"
+        update-types: [version-update:semver-major]
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    labels: [github-actions]
+    commit-message:
+      prefix: "ci"
+    groups:
+      actions:
+        patterns: ["*"]

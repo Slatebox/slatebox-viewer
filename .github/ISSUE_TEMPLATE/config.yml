@@ -1,0 +1,20 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Ask a question
+    url: https://github.com/Slatebox/slatebox/discussions/categories/q-a
+    about: Questions and how-tos go to Slatebox support (support.slatebox.com), our GitHub Discussions.
+  - name: Share an idea
+    url: https://github.com/Slatebox/slatebox/discussions/categories/ideas
+    about: Feature ideas and feedback that are still taking shape.
+  - name: Report a security vulnerability
+    url: https://github.com/Slatebox/slatebox-viewer/security/advisories/new
+    about: Privately, through a GitHub security advisory. Never in a public issue.
+  - name: A problem with Slatebox on the web
+    url: https://github.com/Slatebox/slatebox/issues/new/choose
+    about: The app at app.slatebox.com, self-hosting and the server side of mobile sign-in live in Slatebox/slatebox.
+  - name: Read the docs
+    url: https://docs.slatebox.com
+    about: Guides and reference for the app, self-hosting, the engine and the MCP server.
+  - name: Contact us privately
+    url: https://slatebox.com/contact/
+    about: For anything that shouldn't be public, like questions about your account.
