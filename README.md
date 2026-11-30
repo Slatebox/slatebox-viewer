@@ -85,7 +85,7 @@ The app ID `com.slatebox.viewer` is final: it is the iOS bundle ID and the Andro
 
 ## Develop
 
-Node 22 or later. For iOS: macOS, Xcode 26 and CocoaPods. For Android, see [Android](#android).
+Node 24 or later (npm 11). For iOS: macOS, Xcode 26 and CocoaPods. For Android, see [Android](#android).
 
 ```sh
 npm install
