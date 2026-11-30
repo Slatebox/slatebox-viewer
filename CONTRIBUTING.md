@@ -37,7 +37,7 @@ unacceptable behavior through https://slatebox.com/contact/?topic=conduct.
 
 ## Development setup
 
-You need Node 24 or later (with npm 11) and Git. Most of the app's logic needs nothing else:
+You need Node 22 or later and Git. Most of the app's logic needs nothing else:
 
 ```sh
 git clone https://github.com/Slatebox/slatebox-viewer.git
