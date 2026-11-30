@@ -20,3 +20,4 @@ Thanks for contributing! A few things that help this land quickly (CONTRIBUTING.
 - [ ] Anything visible was tried on iOS, Android or both (say which above), with screenshots.
 - [ ] The README or `[Unreleased]` in CHANGELOG.md is updated if people will notice the change.
 - [ ] No keys, tokens, keystores, signing files, server settings or personal data are included.
+- [ ] Every commit is signed off (`git commit -s`) under the [Developer Certificate of Origin](https://developercertificate.org).

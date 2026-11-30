@@ -38,6 +38,6 @@ jobs:
       - uses: actions/first-interaction@1c4688942c71f71d4f5502a26ea67c331730fa4d  # v3.1.0
         with:
           issue_message: |
-            Thanks for opening your first issue here. A maintainer will take a look, usually within a few business days. If it's a question, [Slatebox support](https://support.slatebox.com) may get you an answer sooner.
+            Thanks for opening your first issue here. A maintainer will take a look, usually within a week. If it's a question, [Slatebox support](https://support.slatebox.com) may get you an answer sooner.
           pr_message: |
-            Thanks for your first pull request to the Slatebox mobile app. A maintainer will review it, usually within a few business days. [CONTRIBUTING.md](https://github.com/Slatebox/slatebox-viewer/blob/main/CONTRIBUTING.md) explains how a change lands, and CI below runs the typecheck and unit tests.
+            Thanks for your first pull request to the Slatebox mobile app. A maintainer will review it, usually within a week. [CONTRIBUTING.md](https://github.com/Slatebox/slatebox-viewer/blob/main/CONTRIBUTING.md) explains how a change lands, and CI below runs the typecheck and unit tests.
