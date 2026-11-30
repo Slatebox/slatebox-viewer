@@ -25,7 +25,9 @@ export default function RootLayout() {
           }}
         >
           <Stack.Screen name="index" options={{ headerShown: false }} />
-          <Stack.Screen name="welcome" options={{ headerShown: false, animation: 'fade' }} />
+          {/* The welcome page is always dark: light status bar text, in light mode too (per screen, as iOS
+              asks of each view controller here). */}
+          <Stack.Screen name="welcome" options={{ headerShown: false, animation: 'fade', statusBarStyle: 'light' }} />
           <Stack.Screen name="slates" options={{ title: 'Slates', headerLargeTitle: true, headerBackVisible: false, gestureEnabled: false }} />
           <Stack.Screen name="slate/[shareId]" options={{ title: '', headerBackTitle: 'Slates' }} />
           <Stack.Screen name="server" options={{ presentation: 'modal', title: 'Server' }} />

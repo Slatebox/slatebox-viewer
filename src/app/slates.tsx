@@ -2,7 +2,7 @@
 // server can't be reached, the last list and the slates kept offline still show.
 import { router, Stack, useFocusEffect } from 'expo-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, Pressable, RefreshControl, SectionList, Share, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Pressable, RefreshControl, SectionList, Share, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { OfflineError, SignedOutError, type SlateSummary } from '@/lib/api'
 import { relativeTime, sectionsByAge } from '@/lib/format'
 import { shareUrl } from '@/lib/links'
@@ -11,9 +11,14 @@ import { useTheme } from '@/ui/theme'
 
 type Scope = 'mine' | 'team'
 
+// The list's widest column: on a tablet the rows sit in the middle instead of stretching edge to edge.
+const LIST_WIDTH = 720
+
 export default function Slates() {
   const { api, ns, session, server, signOut } = useSession()
   const t = useTheme()
+  const { width } = useWindowDimensions()
+  const gutter = Math.max(16, (width - LIST_WIDTH) / 2)
   const [scope, setScope] = useState<Scope>('mine')
   const [query, setQuery] = useState('')
   const [slates, setSlates] = useState<SlateSummary[] | null>(null)
@@ -176,7 +181,7 @@ export default function Slates() {
             </View>
           )
         }
-        contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }}
+        contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: 40 }}
       />
     </View>
   )

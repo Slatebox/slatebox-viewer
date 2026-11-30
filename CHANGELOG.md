@@ -21,3 +21,5 @@ The first store release, 1.0.0, is being prepared.
 - Photos: take or choose a photo and add it to a slate you can edit. The server removes its
   metadata, the location included.
 - Account: help and support, the privacy policy, and deleting your account.
+- On a tablet, the welcome screen, the slate list and the account sheet keep a readable width
+  in the middle of the screen.

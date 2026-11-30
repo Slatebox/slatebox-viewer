@@ -54,7 +54,7 @@ export default function AccountSheet() {
           <Text style={{ color: t.danger, fontSize: 17 }}>Delete account</Text>
         </Pressable>
       ) : null}
-      <Text style={[s.fine, { color: t.muted }]}>Delete account opens your Profile on {server.label}, where you confirm it. It deletes your account and all your slates. On a team, your team’s admin removes your account.</Text>
+      <Text style={[s.fine, { color: t.muted }]}>Delete account opens your Profile on {server.label} (sign in there first), where you confirm it. It deletes your account and all your slates. On a team, your team’s admin removes your account.</Text>
       <Text style={[s.fine, { color: t.muted }]}>Signing out removes the slates saved on this phone for this account. Besides adding your photos, the app can’t change, share or delete a slate.</Text>
     </ScrollView>
   )
@@ -86,7 +86,7 @@ function Row({ label, value, t, border }: { label: string; value: string; t: Ret
 }
 
 const s = StyleSheet.create({
-  wrap: { padding: 16, gap: 12 },
+  wrap: { padding: 16, gap: 12, width: '100%', maxWidth: 600, alignSelf: 'center' },
   group: { borderRadius: 12, overflow: 'hidden' },
   row: { flexDirection: 'row', justifyContent: 'space-between', gap: 16, paddingHorizontal: 16, paddingVertical: 14 },
   button: { borderRadius: 12, height: 50, alignItems: 'center', justifyContent: 'center' },

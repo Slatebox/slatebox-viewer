@@ -33,41 +33,45 @@ export default function Welcome() {
 
   return (
     <SafeAreaView style={[s.page, { backgroundColor: t.ink }]}>
-      <View style={s.hero}>
-        <Image source={require('../../assets/images/splash-icon.png')} style={s.mark} contentFit="contain" />
-        <Text style={s.title}>Slatebox</Text>
-        <Text style={s.lede}>Your team’s slates, in your pocket. Open them, present them and share them, even offline.</Text>
-      </View>
+      {/* One phone-width column, centered on a tablet, so the text and buttons don't stretch across it. */}
+      <View style={s.column}>
+        <View style={s.hero}>
+          <Image source={require('../../assets/images/splash-icon.png')} style={s.mark} contentFit="contain" />
+          <Text style={s.title}>Slatebox</Text>
+          <Text style={s.lede}>Your team’s slates, in your pocket. Open them, present them and share them, even offline.</Text>
+        </View>
 
-      <View style={s.actions}>
-        <Pressable
-          testID="sign-in"
-          accessibilityRole="button"
-          onPress={go}
-          disabled={busy}
-          style={({ pressed }) => [s.primary, { opacity: pressed || busy ? 0.7 : 1 }]}
-        >
-          {busy ? <ActivityIndicator color="#15181d" /> : <Text style={s.primaryText}>Sign in</Text>}
-        </Pressable>
-        <Pressable testID="change-server" accessibilityRole="button" onPress={() => router.push('/server')} style={s.server}>
-          <Text style={s.serverLabel}>Server</Text>
-          <Text style={s.serverValue} numberOfLines={1}>
-            {server.label} ›
-          </Text>
-        </Pressable>
-        {error ? (
-          <Text testID="sign-in-error" style={s.error}>
-            {error}
-          </Text>
-        ) : null}
-        <Text style={s.fine}>The app views slates and adds your photos. To change anything else, open the slate on the web.</Text>
+        <View style={s.actions}>
+          <Pressable
+            testID="sign-in"
+            accessibilityRole="button"
+            onPress={go}
+            disabled={busy}
+            style={({ pressed }) => [s.primary, { opacity: pressed || busy ? 0.7 : 1 }]}
+          >
+            {busy ? <ActivityIndicator color="#15181d" /> : <Text style={s.primaryText}>Sign in</Text>}
+          </Pressable>
+          <Pressable testID="change-server" accessibilityRole="button" onPress={() => router.push('/server')} style={s.server}>
+            <Text style={s.serverLabel}>Server</Text>
+            <Text style={s.serverValue} numberOfLines={1}>
+              {server.label} ›
+            </Text>
+          </Pressable>
+          {error ? (
+            <Text testID="sign-in-error" style={s.error}>
+              {error}
+            </Text>
+          ) : null}
+          <Text style={s.fine}>The app views slates and adds your photos. To change anything else, open the slate on the web.</Text>
+        </View>
       </View>
     </SafeAreaView>
   )
 }
 
 const s = StyleSheet.create({
-  page: { flex: 1, justifyContent: 'space-between', paddingHorizontal: 24 },
+  page: { flex: 1, paddingHorizontal: 24 },
+  column: { flex: 1, width: '100%', maxWidth: 480, alignSelf: 'center', justifyContent: 'space-between' },
   hero: { flex: 1, alignItems: 'flex-start', justifyContent: 'center', gap: 12 },
   mark: { width: 72, height: 72 },
   title: { color: '#ffffff', fontSize: 40, fontWeight: '800', letterSpacing: -0.5 },
