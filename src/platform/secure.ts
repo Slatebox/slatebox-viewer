@@ -4,6 +4,7 @@ import * as SecureStore from 'expo-secure-store'
 import type { Account } from '@/lib/api'
 import type { TokenSet } from '@/lib/oauth'
 import type { AuthServerMetadata } from '@/lib/server'
+import type { InstallPin, PinStore } from '@/lib/install'
 
 export type StoredSession = { origin: string; meta: AuthServerMetadata; tokens: TokenSet; account: Account }
 
@@ -26,4 +27,27 @@ export async function saveSession(session: StoredSession) {
 
 export async function deleteSession(origin: string) {
   await SecureStore.deleteItemAsync(key(origin), options).catch(() => {})
+}
+
+// The install each server proved it was when this phone first signed in there (src/lib/install.ts).
+// Kept apart from the session, so signing out does not forget which install an address belongs to.
+const pinKey = (origin: string) => `pin.${origin.replace(/^https:\/\//, '').replace(/[^A-Za-z0-9._-]/g, '_')}`
+
+export const installPins: PinStore = {
+  async load(origin) {
+    try {
+      const text = await SecureStore.getItemAsync(pinKey(origin), options)
+      const value = text ? (JSON.parse(text) as InstallPin) : null
+      return value && typeof value.fingerprint === 'string' ? value : null
+    } catch {
+      return null
+    }
+  },
+  async save(origin, pin) {
+    await SecureStore.setItemAsync(pinKey(origin), JSON.stringify(pin), options)
+  },
+}
+
+export async function forgetInstallPin(origin: string) {
+  await SecureStore.deleteItemAsync(pinKey(origin), options).catch(() => {})
 }

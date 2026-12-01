@@ -4,6 +4,7 @@ import { router, Stack, useFocusEffect } from 'expo-router'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, RefreshControl, SectionList, Share, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { OfflineError, SignedOutError, type SlateSummary } from '@/lib/api'
+import { AccessBlockedError, InstallChangedError, PhonesOffError } from '@/lib/install'
 import { relativeTime, sectionsByAge } from '@/lib/format'
 import { shareUrl } from '@/lib/links'
 import { cache, useSession } from '@/ui/session'
@@ -15,7 +16,7 @@ type Scope = 'mine' | 'team'
 const LIST_WIDTH = 720
 
 export default function Slates() {
-  const { api, ns, session, server, signOut } = useSession()
+  const { api, ns, session, server, signOut, blocked, recheck } = useSession()
   const t = useTheme()
   const { width } = useWindowDimensions()
   const gutter = Math.max(16, (width - LIST_WIDTH) / 2)
@@ -42,6 +43,8 @@ export default function Slates() {
         if (scope === 'mine' && !query.trim()) void cache.saveList(ns, list)
       } catch (e) {
         if (mine !== seq.current) return
+        // Phones off, a sign-in page in front, or another install: the session's notice says which.
+        if (e instanceof PhonesOffError || e instanceof AccessBlockedError || e instanceof InstallChangedError) return
         if (e instanceof SignedOutError) {
           await signOut()
           router.replace('/welcome')
@@ -129,8 +132,27 @@ export default function Slates() {
             {offline !== null ? (
               <View testID="offline-banner" style={[s.banner, { backgroundColor: t.banner }]}>
                 <Text style={{ color: t.text, fontSize: 14 }}>
-                  You’re offline. {offline ? `This list is from ${relativeTime(offline).toLowerCase()}.` : 'Nothing was saved yet.'} Slates marked “Offline” open anyway.
+                  {server.cloud ? 'You’re offline.' : `You’re offline, or ${server.label} can’t be reached right now.`} {offline ? `This list is from ${relativeTime(offline).toLowerCase()}.` : 'Nothing was saved yet.'} Slates marked “Offline” open anyway.
                 </Text>
+              </View>
+            ) : null}
+            {blocked ? (
+              <View testID={`blocked-${blocked.kind}`} style={[s.banner, { backgroundColor: t.banner, gap: 10 }]}>
+                <Text style={{ color: t.text, fontSize: 15 }}>{blocked.message}</Text>
+                <View style={{ flexDirection: 'row', gap: 16 }}>
+                  {blocked.kind !== 'changed' ? (
+                    <Pressable testID="blocked-retry" onPress={() => void recheck().then(() => load())} hitSlop={8}>
+                      <Text style={{ color: t.accent, fontSize: 15, fontWeight: '600' }}>Try again</Text>
+                    </Pressable>
+                  ) : null}
+                  <Pressable
+                    testID="blocked-sign-out"
+                    onPress={() => void signOut().then(() => router.replace('/welcome'))}
+                    hitSlop={8}
+                  >
+                    <Text style={{ color: t.danger, fontSize: 15, fontWeight: '600' }}>{blocked.kind === 'changed' ? 'Sign out on this phone' : 'Sign out'}</Text>
+                  </Pressable>
+                </View>
               </View>
             ) : null}
             {error ? <Text style={{ color: t.danger, paddingHorizontal: 4 }}>{error}</Text> : null}

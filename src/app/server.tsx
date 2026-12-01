@@ -2,25 +2,30 @@
 import { router } from 'expo-router'
 import { useState } from 'react'
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { InstallChangedError } from '@/lib/install'
 import { normalizeServer } from '@/lib/server'
 import { useSession } from '@/ui/session'
 import { useTheme } from '@/ui/theme'
 
 export default function ServerSheet() {
-  const { server, recentServers, chooseServer } = useSession()
+  const { server, recentServers, chooseServer, forgetServer } = useSession()
   const t = useTheme()
   const [address, setAddress] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [checking, setChecking] = useState<string | null>(null)
+  // An address that now answers as another install than the one this phone signed in to.
+  const [changed, setChanged] = useState<string | null>(null)
 
   const pick = async (origin: string) => {
     setError(null)
+    setChanged(null)
     setChecking(origin)
     try {
       await chooseServer(origin)
       router.dismissTo('/')
     } catch (e) {
       setError((e as Error).message)
+      if (e instanceof InstallChangedError) setChanged(origin)
     } finally {
       setChecking(null)
     }
@@ -76,6 +81,15 @@ export default function ServerSheet() {
           <Text style={[s.connectText, { color: t.accentText }]}>Connect</Text>
         </Pressable>
         {error ? <Text style={[s.error, { color: t.danger }]}>{error}</Text> : null}
+        {changed ? (
+          <Pressable
+            testID="server-forget"
+            onPress={() => void forgetServer(changed).then(() => pick(changed))}
+            style={({ pressed }) => [s.forget, { borderColor: t.danger, opacity: pressed ? 0.7 : 1 }]}
+          >
+            <Text style={[s.forgetText, { color: t.danger }]}>My admin confirmed the move: forget it on this phone</Text>
+          </Pressable>
+        ) : null}
         <Text style={[s.fine, { color: t.muted }]}>Self-hosted Slatebox works the same way: you sign in on your server’s own page, and the app reads only.</Text>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -94,5 +108,7 @@ const s = StyleSheet.create({
   connect: { marginTop: 8, height: 50, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   connectText: { fontSize: 17, fontWeight: '700' },
   error: { fontSize: 15, marginTop: 4, marginHorizontal: 4 },
+  forget: { marginTop: 4, minHeight: 48, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
+  forgetText: { fontSize: 15, fontWeight: '600', textAlign: 'center' },
   fine: { fontSize: 13, marginTop: 8, marginHorizontal: 4 },
 })

@@ -1,5 +1,7 @@
 // Which Slatebox server the app talks to: Slatebox Cloud, or a team's own (self-hosted) address.
 
+import { AccessBlockedError, isAccessInterception, UnreachableError } from './install'
+
 export type ServerChoice = { origin: string; label: string; cloud: boolean }
 
 export class ServerAddressError extends Error {
@@ -52,7 +54,7 @@ export type AuthServerMetadata = {
   scopes_supported?: string[]
 }
 
-type FetchLike = (url: string, init?: any) => Promise<{ ok: boolean; status: number; json(): Promise<any> }>
+type FetchLike = (url: string, init?: any) => Promise<{ ok: boolean; status: number; url?: string; headers?: { get(name: string): string | null }; json(): Promise<any> }>
 
 /** The photo permission: the app's one write (slates.addPhoto). */
 export const PHOTO_SCOPE = 'slates:add-photo'
@@ -79,6 +81,10 @@ export async function discoverServer(origin: string, fetchImpl: FetchLike): Prom
   } catch {
     throw new ServerAddressError('Couldn’t reach that address. Check it, and your connection.')
   }
+  // A company sign-in page (Cloudflare Access) in front of the server answers instead of it.
+  // A tunnel that is down answers with Cloudflare's own HTML error page: unreachable, not a sign-in page.
+  if ([502, 503, 504, 520, 521, 522, 523, 524, 530].includes(res.status)) throw new UnreachableError(origin)
+  if (isAccessInterception(res, origin)) throw new AccessBlockedError(origin)
   if (!res.ok) throw new ServerAddressError('That address doesn’t answer as a Slatebox server.')
   let meta: AuthServerMetadata
   try {

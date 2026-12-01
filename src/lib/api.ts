@@ -3,6 +3,7 @@
 // lapse or the server answers 401. Pure: fetch and the token store are passed in.
 import { needsRefresh, OAuthError, type TokenSet } from './oauth'
 import { deckFrom, type Deck } from './deck'
+import { AccessBlockedError, InstallChangedError, isAccessInterception, PhonesOffError, UnreachableError } from './install'
 
 export type Account = { id: string; name: string; email: string | null; team: { name?: string } | null }
 
@@ -66,7 +67,10 @@ export class OfflineError extends Error {
   }
 }
 
-type FetchLike = (url: string, init?: any) => Promise<{ ok: boolean; status: number; json(): Promise<any> }>
+type FetchLike = (url: string, init?: any) => Promise<{ ok: boolean; status: number; url?: string; headers?: { get(name: string): string | null }; json(): Promise<any> }>
+
+// What Cloudflare (or another proxy in front) answers when the server or its tunnel is down.
+const UNREACHABLE = [502, 503, 504, 520, 521, 522, 523, 524, 530]
 
 export type ApiDeps = {
   origin: string
@@ -92,6 +96,11 @@ export function createApi(deps: ApiDeps) {
           return fresh
         } catch (e) {
           if (e instanceof OAuthError && e.code === 'offline') throw new OfflineError()
+          if (e instanceof UnreachableError) throw new OfflineError()
+          // The server switched phones off, sits behind a sign-in page, or is not the install this
+          // phone signed in to: said as it is, never turned into a sign-out (which would send the
+          // refresh token to it to revoke).
+          if (e instanceof PhonesOffError || e instanceof AccessBlockedError || e instanceof InstallChangedError) throw e
           throw new SignedOutError()
         }
       })().finally(() => {
@@ -128,11 +137,17 @@ export function createApi(deps: ApiDeps) {
         throw new OfflineError()
       }
     }
+    const answered = (r: Awaited<ReturnType<typeof send>>) => {
+      // A tunnel that is down answers with Cloudflare's own HTML error page (530, 502): unreachable, not a sign-in page.
+      if (UNREACHABLE.includes(r.status)) throw new OfflineError()
+      if (isAccessInterception(r, deps.origin)) throw new AccessBlockedError(deps.origin)
+      return r
+    }
     let tokens = await currentTokens()
-    let res = await send(tokens)
+    let res = answered(await send(tokens))
     if (res.status === 401) {
       tokens = await refreshOnce(tokens)
-      res = await send(tokens)
+      res = answered(await send(tokens))
       if (res.status === 401) throw new SignedOutError()
     }
     let body: any = null
@@ -141,6 +156,7 @@ export function createApi(deps: ApiDeps) {
     } catch {
       body = null
     }
+    if (res.status === 403 && /^phones?_off$/.test(String(body?.error?.code ?? ''))) throw new PhonesOffError(deps.origin)
     if (!res.ok) throw new ApiError(res.status, body?.error?.code ?? `http_${res.status}`, body?.error?.message ?? 'The server refused that.')
     return body
   }
