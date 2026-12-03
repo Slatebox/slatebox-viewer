@@ -31,6 +31,8 @@ export default function JoinRoom() {
   const [offer, setOffer] = useState<Offer>(null)
   const [pushOn, setPushOn] = useState(false)
   const web = useRef<WebViewHandle>(null)
+  // What the page was last asked to do with the push address, until it answers.
+  const pending = useRef<'on' | 'off' | null>(null)
   const code = normalizeRoomCode(params.code)
 
   let origin: string | null = identity.cloudOrigin
@@ -48,6 +50,16 @@ export default function JoinRoom() {
     void changeRooms((list, now) => rememberRoom(list, { origin, code, secret }, now))
   }, [code, origin, secret])
 
+  // The page never answered (it reloaded, or lost its connection): "Turning on…" never stays on screen.
+  useEffect(() => {
+    if (offer !== 'asking') return
+    const timer = setTimeout(() => {
+      pending.current = null
+      setOffer('failed')
+    }, 15000)
+    return () => clearTimeout(timer)
+  }, [offer])
+
   // "On" and "couldn't" notes go away by themselves.
   useEffect(() => {
     if (offer !== 'on' && offer !== 'failed') return
@@ -64,7 +76,10 @@ export default function JoinRoom() {
 
   const sendPush = (ref: string | null) => {
     const script = setPushScript(ref)
-    if (script) web.current?.injectJavaScript(script)
+    if (!script || !web.current) return false
+    pending.current = ref ? 'on' : 'off'
+    web.current.injectJavaScript(script)
+    return true
   }
 
   const onMessage = async (text: string) => {
@@ -79,9 +94,15 @@ export default function JoinRoom() {
     } else if (m.type === 'moment') {
       momentHaptic(m.moment)
     } else if (m.type === 'push') {
-      setPushOn(m.ok && m.pushOn)
-      await changeRooms((list) => updateRoom(list, room, { pushOn: m.ok && m.pushOn }))
-      if (offer === 'asking' || offer === 'ask') setOffer(m.ok && m.pushOn ? 'on' : 'failed')
+      const asked = pending.current
+      pending.current = null
+      // A failed change leaves things as they were: the server still has (or still lacks) the address.
+      if (m.ok) {
+        setPushOn(m.pushOn)
+        await changeRooms((list) => updateRoom(list, room, { pushOn: m.pushOn }))
+      }
+      if (asked === 'on') setOffer(m.ok && m.pushOn ? 'on' : 'failed')
+      else if (asked === 'off' && !m.ok) Alert.alert('Couldn’t turn off notifications', 'Check your connection and try again.')
     } else if (m.type === 'ended') {
       setOffer(null)
       setPushOn(false)
@@ -92,9 +113,16 @@ export default function JoinRoom() {
   const notifyMe = async () => {
     setOffer('asking')
     await changeRooms((list) => updateRoom(list, room, { pushAsked: true }))
-    const ref = await askForPush().catch(() => null)
+    // null: the person said no (Settings can change that); a throw: the phone couldn't get its address (no
+    // connection), which Settings would not fix.
+    let ref: string | null
+    try {
+      ref = await askForPush()
+    } catch {
+      return setOffer('failed')
+    }
     if (!ref) return setOffer('denied')
-    sendPush(ref)
+    if (!sendPush(ref)) setOffer('failed')
   }
 
   const notNow = async () => {
@@ -168,7 +196,7 @@ export default function JoinRoom() {
           onError={() => setFailed('offline')}
           // Only the room's own page talks to the app (the message source is checked too).
           onMessage={(e) => {
-            if (e.nativeEvent.url && !e.nativeEvent.url.startsWith(`${origin}/`)) return
+            if (!e.nativeEvent.url || !e.nativeEvent.url.startsWith(`${origin}/`)) return
             void onMessage(e.nativeEvent.data)
           }}
           ref={web}
