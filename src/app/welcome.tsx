@@ -57,12 +57,16 @@ export default function Welcome() {
               {server.label} ›
             </Text>
           </Pressable>
+          <Pressable testID="join" accessibilityRole="button" onPress={() => router.push('/join')} style={s.server}>
+            <Text style={s.serverValue}>Join with a code or QR</Text>
+            <Text style={s.serverLabel}>›</Text>
+          </Pressable>
           {error ? (
             <Text testID="sign-in-error" style={s.error}>
               {error}
             </Text>
           ) : null}
-          <Text style={s.fine}>The app views slates and adds your photos. To change anything else, open the slate on the web.</Text>
+          <Text style={s.fine}>The app views slates, adds your photos and joins live sessions without an account. To change anything else, open the slate on the web.</Text>
         </View>
       </View>
     </SafeAreaView>

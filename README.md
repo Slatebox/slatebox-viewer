@@ -26,6 +26,10 @@ It's built for the phone, not as a wrapper around the web app:
   `presentations.get` (your latest, else the slate's published one) and is kept offline with the slate. A slate
   with no deck, or a server that doesn't name each step's notes yet, steps through its notes instead (their
   presentation order, else top to bottom). (`src/lib/deck.ts`)
+- **Join by phone.** **Join** (on the welcome screen and the slate list) scans a room's QR code (`expo-camera`) or
+  takes the code shown beside it (K7Q-4MZ). The app opens the server's own join page (`/j/<CODE>`) in the app, so
+  there is one responder, the web's; no account is needed. A QR code for another server asks first; a slate's QR
+  code opens the slate. `https://app.slatebox.com/j/<CODE>` links open here too. (`src/lib/join.ts`)
 - **The share sheet** sends the slate's web address (`/canvas/<id>`, or `/present/<id>` while presenting).
 - **Live.** An open slate redraws in place when someone edits it on the web, keeping where you've panned and
   zoomed to. The app takes a read-only seat in the slate's room (`slates.live`) and uses the relay only as a
@@ -158,10 +162,14 @@ on every build. `app.config.js` holds the store version (`1.0.0`) and the build 
 | `preview` | Internal (ad hoc) build | Release APK |
 | `production` | App Store build | Release AAB for Google Play |
 
+The EAS project is `@slatebox-llc/slatebox` (owner and projectId in `identity.js`). iOS builds and TestFlight
+uploads use an App Store Connect team API key, never an Apple ID password; `scripts/eas-ios.sh` loads the key and an
+Expo access token from files outside the repo (`~/.config/slatebox-private`) without printing them:
+
 ```sh
-npx eas-cli login          # once, as the Expo account owner
-npx eas-cli init           # once: makes the EAS project; put the projectId it prints in app.config.js (extra.eas)
-npx eas-cli build --profile production --platform android    # or ios, or all
+scripts/eas-ios.sh build      # eas build -p ios --profile production, signing made or reused by EAS
+scripts/eas-ios.sh submit     # eas submit -p ios --latest, to TestFlight (needs ascAppId in eas.json)
+npx eas-cli build --profile production --platform android
 ```
 
 **A signed release without EAS.** The Play upload key lives outside the repo. Give Gradle the path to its
@@ -173,19 +181,20 @@ npx expo prebuild --platform android
 cd android && ./gradlew bundleRelease assembleRelease -PSLATEBOX_UPLOAD_PROPERTIES=/private/path/keystore.properties
 ```
 
-**Permissions.** iOS asks for the camera and the photo library only, with the privacy manifest in
+**Permissions.** iOS asks for the camera (photos, and the Join screen's QR scanner) and the photo library only, with the privacy manifest in
 `app.config.js` (`ios.privacyManifests`). Android asks only for the camera; choosing a photo uses the system
 photo picker. Location, the microphone, all-media access and biometrics are blocked in the manifest.
 
-**Android App Links.** The app claims `https://app.slatebox.com/canvas/*` and `/present/*` (`autoVerify`). They open
+**Android App Links.** The app claims `https://app.slatebox.com/canvas/*`, `/present/*` and `/j/*` (`autoVerify`). They open
 in the app once the server's `/.well-known/assetlinks.json` names the signing certificates: set
 `settings.mobile.android.package` to `com.slatebox.viewer` and `settings.mobile.android.sha256` to the upload key's
 and Play App Signing key's SHA-256 fingerprints (`web/app/server/mobile/app-links.mjs` in the app repo serves it).
 
 ## Not yet
 
-- **Universal links** need the Apple team ID in the server's `settings.mobile.ios.appIds`. Until then, links
-  open on the app scheme (`com.slatebox.viewer://open?server=…&slate=…`).
+- **Universal links** are on in the app (`applinks:app.slatebox.com`); they open it once the server's
+  `settings.mobile.ios.appIds` is `["QMC657KC26.com.slatebox.viewer"]` and its `APP_LINK_ROUTES` include `/j/*`.
+  Until then, links open in Safari or on the app scheme (`com.slatebox.viewer://open?server=…&slate=…`).
 - **Native passkeys** (beyond the system browser), and testing on a physical Android phone.
 
 ## License

@@ -1,6 +1,8 @@
 declare const identity: Readonly<{
   name: string
   slug: string
+  easOwner: string
+  easProjectId: string
   bundleId: string
   scheme: string
   redirectUri: string

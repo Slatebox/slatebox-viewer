@@ -106,6 +106,11 @@ export default function Slates() {
             onCancelButtonPress: () => setQuery(''),
             hideWhenScrolling: false,
           },
+          headerLeft: () => (
+            <Pressable testID="join" accessibilityRole="button" onPress={() => router.push('/join')} hitSlop={10}>
+              <Text style={{ color: t.accent, fontSize: 17 }}>Join</Text>
+            </Pressable>
+          ),
           headerRight: () => (
             <Pressable testID="account" accessibilityLabel="Account" onPress={() => router.push('/account')} hitSlop={10} style={[s.avatar, { backgroundColor: t.accent }]}>
               <Text style={[s.avatarText, { color: t.accentText }]}>{initials}</Text>

@@ -32,6 +32,8 @@ export default function RootLayout() {
           <Stack.Screen name="slate/[shareId]" options={{ title: '', headerBackTitle: 'Slates' }} />
           <Stack.Screen name="server" options={{ presentation: 'modal', title: 'Server' }} />
           <Stack.Screen name="account" options={{ presentation: 'modal', title: 'Account' }} />
+          <Stack.Screen name="join" options={{ title: 'Join', headerBackTitle: 'Back' }} />
+          <Stack.Screen name="j/[code]" options={{ title: 'Join' }} />
         </Stack>
       </SessionProvider>
     </GestureHandlerRootView>

@@ -3,13 +3,18 @@ const identity = require('./identity')
 
 // The one web host whose links open in the app. Android checks it against
 // https://app.slatebox.com/.well-known/assetlinks.json (settings.mobile.android on the server);
-// iOS universal links wait for the Apple team ID (see ios below).
+// iOS checks https://app.slatebox.com/.well-known/apple-app-site-association (settings.mobile.ios.appIds,
+// "<TeamID>.com.slatebox.viewer").
 const linkHost = new URL(identity.cloudOrigin).host
+
+// iOS has one camera purpose string for the app: photos for a slate, and the Join screen's QR scanner.
+const cameraPermission = 'Slatebox uses the camera to take a photo for a slate and to scan a QR code to join a live session.'
 
 module.exports = {
   expo: {
     name: identity.name,
     slug: identity.slug,
+    owner: identity.easOwner,
     // The store version people see. Build numbers (ios.buildNumber, android.versionCode) are kept by
     // EAS (eas.json: appVersionSource "remote", autoIncrement on production); the values below are
     // only for local builds (expo prebuild + gradlew/xcodebuild).
@@ -25,8 +30,10 @@ module.exports = {
       infoPlist: {
         ITSAppUsesNonExemptEncryption: false,
       },
-      // Universal links (applinks:<host>) need the Apple team ID in the server's
-      // settings.mobile.ios.appIds first; until then links arrive on the custom scheme.
+      // Universal links and shared sign-ins for Slatebox Cloud only. EAS turns on the Associated Domains
+      // capability on the App ID when it manages the signing; the links work once the server's
+      // settings.mobile.ios.appIds names "<TeamID>.com.slatebox.viewer". Until then they open in Safari.
+      associatedDomains: [`applinks:${linkHost}`, `webcredentials:${linkHost}`],
       //
       // The app's privacy manifest. Required-reason APIs are the ones React Native and the Expo
       // modules here use (their own PrivacyInfo.xcprivacy files): settings storage, file dates and
@@ -107,6 +114,8 @@ module.exports = {
           data: [
             { scheme: 'https', host: linkHost, pathPrefix: '/canvas/' },
             { scheme: 'https', host: linkHost, pathPrefix: '/present/' },
+            // Join by phone: a room's QR code and join link (/j/<CODE>).
+            { scheme: 'https', host: linkHost, pathPrefix: '/j/' },
           ],
         },
       ],
@@ -120,11 +129,13 @@ module.exports = {
       [
         'expo-image-picker',
         {
-          cameraPermission: 'Slatebox uses the camera so you can take a photo and add it to a slate.',
+          cameraPermission,
           photosPermission: 'Slatebox opens your photo library so you can choose a photo to add to a slate.',
           microphonePermission: false,
         },
       ],
+      // The Join screen's QR scanner. The same camera text as photos (iOS keeps one), and never the microphone.
+      ['expo-camera', { cameraPermission, microphonePermission: false, recordAudioAndroid: false }],
       [
         'expo-splash-screen',
         { backgroundColor: '#15181d', image: './assets/images/splash-icon.png', imageWidth: 96 },
@@ -135,8 +146,9 @@ module.exports = {
     experiments: { typedRoutes: false, reactCompiler: true },
     extra: {
       identity,
-      // After the first `eas init` (owner, once logged in), add the project it makes here:
-      // eas: { projectId: '<uuid>' }
+      // The EAS project (expo.dev/accounts/slatebox-llc/projects/slatebox). Build numbers live there too
+      // (eas.json appVersionSource "remote").
+      eas: { projectId: identity.easProjectId },
     },
   },
 }

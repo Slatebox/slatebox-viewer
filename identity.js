@@ -9,7 +9,10 @@ const bundleId = 'com.slatebox.viewer'
 
 module.exports = Object.freeze({
   name: 'Slatebox',
-  slug: 'slatebox-viewer',
+  // The Expo (EAS) project the store builds come from: @slatebox-llc/slatebox. The slug must match it.
+  slug: 'slatebox',
+  easOwner: 'slatebox-llc',
+  easProjectId: 'e82984dd-22f1-428e-b5d6-a6684adf50ad',
   bundleId,
   // The sign-in comes back on the app's own scheme: the bundle ID, as the server expects.
   scheme: bundleId,
