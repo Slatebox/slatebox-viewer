@@ -24,6 +24,7 @@
       "android": { "track": "internal", "releaseStatus": "draft" },
       "ios": {
         "appleTeamId": "QMC657KC26",
+        "ascAppId": "6842489489",
         "ascApiKeyId": "$EXPO_ASC_KEY_ID",
         "ascApiKeyIssuerId": "$EXPO_ASC_ISSUER_ID",
         "ascApiKeyPath": "$EXPO_ASC_API_KEY_PATH"
