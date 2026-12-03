@@ -23,3 +23,7 @@ The first store release, 1.0.0, is being prepared.
 - Account: help and support, the privacy policy, and deleting your account.
 - On a tablet, the welcome screen, the slate list and the account sheet keep a readable width
   in the middle of the screen.
+- Join by phone: a clearer scanner (a frame to aim at, a light, one buzz when it reads a code),
+  Recent rooms to open a room again with one tap, and a buzz when a question opens or results come in.
+- Room notifications: after you join, choose to be told when a new question opens or your host
+  reveals the results. Off in classroom rooms; turn them off any time from the room.

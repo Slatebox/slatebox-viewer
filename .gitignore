@@ -11,3 +11,6 @@ expo-env.d.ts
 # Proof runs: credentials and screenshots stay out of git.
 scripts/proof/.secrets/
 proof-out/
+
+# Android push (Firebase) config for local builds; EAS gets it as a file secret (GOOGLE_SERVICES_JSON).
+google-services.json

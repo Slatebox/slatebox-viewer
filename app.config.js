@@ -10,6 +10,15 @@ const linkHost = new URL(identity.cloudOrigin).host
 // iOS has one camera purpose string for the app: photos for a slate, and the Join screen's QR scanner.
 const cameraPermission = 'Slatebox uses the camera to take a photo for a slate and to scan a QR code to join a live session.'
 
+// Join by phone notifications ("A new question is open", "Your host revealed the results"), asked for only after
+// someone joins a room. iOS: APNs, through the EAS project's push key. Android: Firebase Cloud Messaging, which needs
+// the project's google-services.json; a build without it leaves notifications out on Android (extra.push.android),
+// so the app never offers what it can't do.
+const fs = require('node:fs')
+const path = require('node:path')
+const googleServices = process.env.GOOGLE_SERVICES_JSON || path.join(__dirname, 'google-services.json')
+const androidPush = fs.existsSync(googleServices)
+
 module.exports = {
   expo: {
     name: identity.name,
@@ -67,6 +76,14 @@ module.exports = {
             NSPrivacyCollectedDataTypePurposes: ['NSPrivacyCollectedDataTypePurposeAppFunctionality'],
           },
           {
+            // The push address a room's server gets when someone turns on notifications for that room; it goes
+            // when they leave or the room ends.
+            NSPrivacyCollectedDataType: 'NSPrivacyCollectedDataTypeDeviceID',
+            NSPrivacyCollectedDataTypeLinked: false,
+            NSPrivacyCollectedDataTypeTracking: false,
+            NSPrivacyCollectedDataTypePurposes: ['NSPrivacyCollectedDataTypePurposeAppFunctionality'],
+          },
+          {
             NSPrivacyCollectedDataType: 'NSPrivacyCollectedDataTypeEmailAddress',
             NSPrivacyCollectedDataTypeLinked: true,
             NSPrivacyCollectedDataTypeTracking: false,
@@ -88,7 +105,10 @@ module.exports = {
       // Only the camera, asked for when someone taps Take photo. Choosing a photo uses the system
       // photo picker, which needs no permission on Android 13+ (the picker library adds read storage
       // for Android 12 and older, capped at API 32). Never location, the microphone or all media.
-      permissions: ['android.permission.CAMERA'],
+      ...(androidPush && { googleServicesFile: googleServices }),
+      // The camera, asked for when someone taps Take photo or Scan; notifications (Android 13+), asked for only
+      // after someone joins a room and taps Notify me.
+      permissions: ['android.permission.CAMERA', 'android.permission.POST_NOTIFICATIONS'],
       blockedPermissions: [
         'android.permission.RECORD_AUDIO',
         'android.permission.ACCESS_FINE_LOCATION',
@@ -136,6 +156,15 @@ module.exports = {
       ],
       // The Join screen's QR scanner. The same camera text as photos (iOS keeps one), and never the microphone.
       ['expo-camera', { cameraPermission, microphonePermission: false, recordAudioAndroid: false }],
+      // Room notifications. Store builds (EAS production) use the production APNs environment.
+      [
+        'expo-notifications',
+        {
+          mode: process.env.EAS_BUILD_PROFILE === 'production' ? 'production' : 'development',
+          color: '#c9851c',
+          defaultChannel: 'rooms',
+        },
+      ],
       [
         'expo-splash-screen',
         { backgroundColor: '#15181d', image: './assets/images/splash-icon.png', imageWidth: 96 },
@@ -149,6 +178,7 @@ module.exports = {
       // The EAS project (expo.dev/accounts/slatebox-llc/projects/slatebox). Build numbers live there too
       // (eas.json appVersionSource "remote").
       eas: { projectId: identity.easProjectId },
+      push: { android: androidPush },
     },
   },
 }

@@ -30,6 +30,16 @@ It's built for the phone, not as a wrapper around the web app:
   takes the code shown beside it (K7Q-4MZ). The app opens the server's own join page (`/j/<CODE>`) in the app, so
   there is one responder, the web's; no account is needed. A QR code for another server asks first; a slate's QR
   code opens the slate. `https://app.slatebox.com/j/<CODE>` links open here too. (`src/lib/join.ts`)
+  The scanner frames the code, buzzes once when it reads one, says once when a code isn't Slatebox's, and has a
+  light. **Recent rooms** under the code field open a room again with one tap (press and hold to remove one); the
+  list lives in the Keychain/Keystore and drops rooms after a day or when they end. In a room the phone buzzes when
+  a question opens or the results come in. (`src/lib/rooms.ts`, `src/ui/rooms.ts`)
+- **Room notifications.** After someone joins a room, and only if the room allows it (never in classroom mode),
+  the app offers "Get a notification when a new question opens or the results come in?". A yes asks iOS/Android
+  for permission and hands the phone's Expo push address to the room's page, which sends it with its own seat
+  (`POST /j/api/rooms/:id/push`); the seat token never leaves the page. The server sends fixed words and the room's
+  id only, and forgets the address when the seat leaves or the room ends. A tap opens the room. **Notifications
+  on** in the room's header turns them off. (`src/platform/notify.ts`)
 - **The share sheet** sends the slate's web address (`/canvas/<id>`, or `/present/<id>` while presenting).
 - **Live.** An open slate redraws in place when someone edits it on the web, keeping where you've panned and
   zoomed to. The app takes a read-only seat in the slate's room (`slates.live`) and uses the relay only as a
@@ -181,14 +191,20 @@ npx expo prebuild --platform android
 cd android && ./gradlew bundleRelease assembleRelease -PSLATEBOX_UPLOAD_PROPERTIES=/private/path/keystore.properties
 ```
 
-**Permissions.** iOS asks for the camera (photos, and the Join screen's QR scanner) and the photo library only, with the privacy manifest in
-`app.config.js` (`ios.privacyManifests`). Android asks only for the camera; choosing a photo uses the system
-photo picker. Location, the microphone, all-media access and biometrics are blocked in the manifest.
+**Permissions.** iOS asks for the camera (photos, and the Join screen's QR scanner), the photo library, and
+notifications (only after a join, when someone taps Notify me), with the privacy manifest in `app.config.js`
+(`ios.privacyManifests`). Android asks for the camera and, on Android 13+, notifications (the same way); choosing
+a photo uses the system photo picker. Location, the microphone, all-media access and biometrics are blocked in the manifest.
 
 **Android App Links.** The app claims `https://app.slatebox.com/canvas/*`, `/present/*` and `/j/*` (`autoVerify`). They open
 in the app once the server's `/.well-known/assetlinks.json` names the signing certificates: set
 `settings.mobile.android.package` to `com.slatebox.viewer` and `settings.mobile.android.sha256` to the upload key's
 and Play App Signing key's SHA-256 fingerprints (`web/app/server/mobile/app-links.mjs` in the app repo serves it).
+
+**Push setup.** iOS room notifications need the EAS project's Apple push key (`eas credentials -p ios`, Push
+Notifications: set up once by the account owner). Android needs Firebase Cloud Messaging: the project's
+`google-services.json` (gitignored; on EAS a file secret named `GOOGLE_SERVICES_JSON`) and its FCM V1 service
+account key in EAS. A build without the Firebase file leaves notifications out on Android (`extra.push.android`).
 
 ## Not yet
 

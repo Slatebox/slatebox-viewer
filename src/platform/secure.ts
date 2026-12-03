@@ -51,3 +51,20 @@ export const installPins: PinStore = {
 export async function forgetInstallPin(origin: string) {
   await SecureStore.deleteItemAsync(pinKey(origin), options).catch(() => {})
 }
+
+// Join by phone: the rooms joined lately (src/lib/rooms.ts), with a scanned room's link secret, so they sit with
+// the other secrets. Read back through recentRooms(), which drops anything old or malformed.
+const ROOMS_KEY = 'rooms.recent'
+
+export async function loadRecentRooms(): Promise<unknown> {
+  try {
+    const text = await SecureStore.getItemAsync(ROOMS_KEY, options)
+    return text ? JSON.parse(text) : []
+  } catch {
+    return []
+  }
+}
+
+export async function saveRecentRooms(list: unknown[]) {
+  await SecureStore.setItemAsync(ROOMS_KEY, JSON.stringify(list), options).catch(() => {})
+}

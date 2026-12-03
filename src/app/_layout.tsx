@@ -1,7 +1,11 @@
-import { Stack } from 'expo-router'
+import { router, Stack } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
+import { useEffect } from 'react'
 import { LogBox } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
+import { readRoomNotice } from '@/lib/rooms'
+import { onNotificationTap } from '@/platform/notify'
+import { loadRooms } from '@/ui/rooms'
 import { SessionProvider } from '@/ui/session'
 import { useTheme } from '@/ui/theme'
 
@@ -10,12 +14,31 @@ import { useTheme } from '@/ui/theme'
 // development its warning banner sits over the slate's toolbar and takes its taps.
 LogBox.ignoreLogs([/DomWebView\.injectJavaScript' has been rejected/])
 
+// A tap on a room notification ("A new question is open", "Your host revealed the results") opens that room: the
+// notification names it by id, and the room is on the recent rooms list from when it was joined. A room no longer
+// on the list (it ended, or was removed) opens the Join screen.
+function RoomNotices() {
+  useEffect(
+    () =>
+      onNotificationTap(async (data) => {
+        const notice = readRoomNotice(data)
+        if (!notice) return
+        const room = (await loadRooms()).find((r) => r.roomId === notice.roomId)
+        if (!room) return router.push('/join')
+        router.push({ pathname: '/j/[code]', params: { code: room.code, server: room.origin, ...(room.secret ? { k: room.secret } : {}) } })
+      }),
+    []
+  )
+  return null
+}
+
 export default function RootLayout() {
   const t = useTheme()
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SessionProvider>
         <StatusBar style="auto" />
+        <RoomNotices />
         <Stack
           screenOptions={{
             headerTintColor: t.accent,
