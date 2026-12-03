@@ -10,7 +10,8 @@
         "./assets/*"
       ]
     },
-    "esModuleInterop": true
+    "esModuleInterop": true,
+    "types": []
   },
   "include": [
     "**/*.ts",
@@ -22,6 +23,8 @@
     "node_modules",
     "ios",
     "android",
-    "scripts"
+    "scripts",
+    "test",
+    "vitest.config.ts"
   ]
 }

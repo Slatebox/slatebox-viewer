@@ -10,23 +10,26 @@
     "ios": "expo run:ios",
     "android": "expo run:android",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
     "check": "npm run typecheck && npm test"
   },
   "dependencies": {
     "@noble/curves": "^1.9.7",
     "@noble/hashes": "^1.8.0",
-    "expo": "~58.1.0",
+    "expo": "~58.1.1",
     "expo-camera": "~58.0.14",
     "expo-constants": "~58.0.16",
     "expo-crypto": "~58.0.9",
-    "expo-file-system": "~58.0.15",
+    "expo-device": "~58.0.5",
+    "expo-file-system": "~58.0.16",
     "expo-font": "~58.0.12",
+    "expo-haptics": "~58.0.8",
     "expo-image": "~58.0.19",
     "expo-image-manipulator": "~58.0.16",
     "expo-image-picker": "~58.0.10",
     "expo-linking": "~58.0.17",
-    "expo-router": "~58.0.33",
+    "expo-notifications": "~58.1.11",
+    "expo-router": "~58.0.34",
     "expo-secure-store": "~58.0.3",
     "expo-splash-screen": "~58.0.15",
     "expo-status-bar": "~58.0.5",
@@ -47,8 +50,10 @@
     "yjs": "^13.6.33"
   },
   "devDependencies": {
+    "@types/node": "^22.20.7",
     "@types/react": "~19.3.0",
-    "typescript": "~7.0.2",
+    "typescript": "~6.0.3",
+    "vite": "^8.4.1",
     "vitest": "^5.1.2"
   }
 }

@@ -24,6 +24,11 @@ updates:
       - dependency-name: "react-native"
       - dependency-name: "react-native-*"
       - dependency-name: "@types/react"
+      # TypeScript follows the Expo SDK (expo-doctor names the version); @types/node follows CI's Node 22.
+      - dependency-name: "typescript"
+        update-types: [version-update:semver-major]
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
       # The canvas engine is bumped by hand with the Slatebox app (Slatebox/slateboxjs).
       - dependency-name: "slateboxjs"
         update-types: [version-update:semver-major]
