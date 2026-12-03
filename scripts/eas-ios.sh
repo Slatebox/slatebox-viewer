@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # iOS store builds and TestFlight uploads through EAS, with no Apple ID password and no prompts.
 #
+#   scripts/eas-ios.sh setup     the first build, interactive: EAS makes the distribution certificate and the
+#                                App Store profile with the team key (answer yes); later builds reuse them
 #   scripts/eas-ios.sh build     eas build -p ios --profile production (EAS makes or reuses the signing)
 #   scripts/eas-ios.sh submit    eas submit -p ios --profile production --latest (to TestFlight)
 #   scripts/eas-ios.sh <eas args...>  any other eas command with the same credentials loaded
@@ -34,6 +36,7 @@ export EXPO_APPLE_TEAM_TYPE="${EXPO_APPLE_TEAM_TYPE:-INDIVIDUAL}"
 
 EAS="${EAS:-npx --yes eas-cli@latest}"
 case "${1:-}" in
+  setup) shift; exec $EAS build -p ios --profile production --no-wait "$@" ;;
   build) shift; exec $EAS build -p ios --profile production --non-interactive --no-wait "$@" ;;
   submit)
     shift
