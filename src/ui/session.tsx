@@ -118,16 +118,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const api = useMemo(() => {
     if (!session) return null
     const { origin, meta } = session
+    // In-flight calls belong to this server and account, even during a deep-link switch.
+    const currentAccount = () => {
+      const current = sessionRef.current
+      return current?.origin === origin && current.account.id === session.account.id ? current : null
+    }
     return createApi({
       origin,
       fetch: (url, init) => fetch(url, init),
       // No token leaves the phone until the address proved it is the install signed in to.
       getTokens: async () => {
         await checkInstall(origin, `${origin} ${session.account.id}`)
-        return sessionRef.current?.tokens ?? null
+        return currentAccount()?.tokens ?? null
       },
       saveTokens: async (tokens: TokenSet) => {
-        const current = sessionRef.current
+        const current = currentAccount()
         if (current) await persist({ ...current, tokens })
       },
       // The refresh token is the one that lasts: checked against the pin right before it is sent.
@@ -208,11 +213,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         }
       }
       const next = { origin, recent: rememberServer(prefs.recent, origin) }
+      // Restore the account before publishing the selected origin. A link must
+      // never be opened on the new server using the previous server's session.
+      const stored = await loadSession(origin)
       await writePrefs(next)
       setPrefs(next)
       checked.current = null
       setBlocked(null)
-      const stored = await loadSession(origin)
       if (changed && stored) {
         const refused = Promise.reject(changed)
         refused.catch(() => {})

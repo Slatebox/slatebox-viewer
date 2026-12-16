@@ -26,12 +26,12 @@ export function parseSlateLink(raw: string, scheme: string): SlateLink | null {
     } catch {
       return null
     }
-    if (origin.protocol !== 'https:') return null
+    if (origin.protocol !== 'https:' || origin.username || origin.password) return null
     return { origin: origin.origin, shareId, present: url.searchParams.get('present') === '1' }
   }
-  if (url.protocol !== 'https:') return null
+  if (url.protocol !== 'https:' || url.username || url.password) return null
   const parts = url.pathname.split('/').filter(Boolean)
-  if (parts[0] === 'canvas' && parts[1] && SHARE_ID.test(parts[1])) {
+  if (parts[0] === 'canvas' && parts.length <= 4 && parts[1] && SHARE_ID.test(parts[1])) {
     const link: SlateLink = { origin: url.origin, shareId: parts[1], present: false }
     if (parts[2] && SHARE_ID.test(parts[2])) link.nodeId = parts[2]
     return link
@@ -39,6 +39,21 @@ export function parseSlateLink(raw: string, scheme: string): SlateLink | null {
   if (parts[0] === 'present' && parts[1] && SHARE_ID.test(parts[1]) && parts.length === 2)
     return { origin: url.origin, shareId: parts[1], present: true }
   return null
+}
+
+// Keep the destination through sign-in, bound to the selected server. No free-form
+// return URLs, and never carry a requested slate across a server switch.
+export function pendingSlate(origin: string, params: { server?: string; slate?: string; present?: string }): SlateLink | null {
+  if (origin !== params.server || typeof params.slate !== 'string' || !SHARE_ID.test(params.slate)) return null
+  return { origin, shareId: params.slate, present: params.present === '1' }
+}
+
+export function slateRoute(link: SlateLink) {
+  return { pathname: '/slate/[shareId]' as const, params: { shareId: link.shareId, present: link.present ? '1' : '' } }
+}
+
+export function signInRoute(link: SlateLink) {
+  return { pathname: '/welcome' as const, params: { server: link.origin, slate: link.shareId, present: link.present ? '1' : '' } }
 }
 
 /** The web address the share sheet sends: it opens in the app for people who have it, the browser otherwise. */

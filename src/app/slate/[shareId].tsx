@@ -3,6 +3,7 @@
 // it in place (src/lib/live.ts). Native toolbar: fit, add a photo (on a slate the person may edit),
 // present, step through, share. Adding a photo is the app's one write: it lands at the middle of the
 // screen as a picture note, and every open copy of the slate draws it.
+import * as WebBrowser from 'expo-web-browser'
 import { router, Stack, useLocalSearchParams } from 'expo-router'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Alert, AppState, Pressable, Share, StyleSheet, Text, View } from 'react-native'
@@ -16,7 +17,7 @@ import { PhotoPermissionDenied, pickPhoto } from '@/platform/photos'
 import { withDeck, type Deck } from '@/lib/deck'
 import { createLiveWatcher, type LiveMode } from '@/lib/live'
 import { relativeTime } from '@/lib/format'
-import { shareUrl } from '@/lib/links'
+import { shareUrl, signInRoute } from '@/lib/links'
 import { canvasMailbox } from '@/ui/mailbox'
 import { cache, useSession } from '@/ui/session'
 import { useTheme } from '@/ui/theme'
@@ -75,7 +76,7 @@ export default function SlateScreen() {
         if (gone) return
         if (e instanceof SignedOutError) {
           await signOut()
-          router.replace('/welcome')
+          router.replace(session && shareId ? signInRoute({ origin: session.origin, shareId, present: present === '1' }) : '/welcome')
         } else if (e instanceof OfflineError) {
           if (!saved) setProblem('You’re offline, and this slate wasn’t saved on this phone yet.')
         } else setProblem((e as Error).message)
@@ -164,7 +165,7 @@ export default function SlateScreen() {
       if (e instanceof NeedsPhotoPermission) askToSignInForPhotos()
       else if (e instanceof SignedOutError) {
         await signOut()
-        router.replace('/welcome')
+        router.replace(session && shareId ? signInRoute({ origin: session.origin, shareId, present: present === '1' }) : '/welcome')
       } else setNotice(photoProblem(e))
     } finally {
       setAdding(false)
@@ -219,6 +220,7 @@ export default function SlateScreen() {
   }
 
   const title = shown?.name ?? listedName ?? ''
+  const browserUrl = session && shareId ? shareUrl(session.origin, shareId, present === '1') : null
 
   return (
     <View style={{ flex: 1, backgroundColor: shown?.document?.options?.containerStyle?.backgroundColor ?? t.bg }}>
@@ -256,6 +258,16 @@ export default function SlateScreen() {
           <Text testID="slate-problem" style={{ color: t.text, fontSize: 16, textAlign: 'center' }}>
             {problem}
           </Text>
+          {browserUrl ? (
+            <Pressable
+              accessibilityRole="link"
+              testID="open-slate-web"
+              style={{ padding: 16 }}
+              onPress={() => void WebBrowser.openBrowserAsync(browserUrl).catch(() => setProblem('Couldn’t open the browser.'))}
+            >
+              <Text style={{ color: t.accent, fontSize: 17 }}>Open in browser</Text>
+            </Pressable>
+          ) : null}
         </View>
       ) : null}
 

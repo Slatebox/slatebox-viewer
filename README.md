@@ -196,10 +196,31 @@ notifications (only after a join, when someone taps Notify me), with the privacy
 (`ios.privacyManifests`). Android asks for the camera and, on Android 13+, notifications (the same way); choosing
 a photo uses the system photo picker. Location, the microphone, all-media access and biometrics are blocked in the manifest.
 
-**Android App Links.** The app claims `https://app.slatebox.com/canvas/*`, `/present/*` and `/j/*` (`autoVerify`). They open
-in the app once the server's `/.well-known/assetlinks.json` names the signing certificates: set
-`settings.mobile.android.package` to `com.slatebox.viewer` and `settings.mobile.android.sha256` to the upload key's
-and Play App Signing key's SHA-256 fingerprints (`web/app/server/mobile/app-links.mjs` in the app repo serves it).
+### Test a shared link
+
+Slatebox Cloud publishes [Android App Links](https://app.slatebox.com/.well-known/assetlinks.json) and
+[Apple Universal Links](https://app.slatebox.com/.well-known/apple-app-site-association). The app claims
+`/canvas/*`, `/present/*` and `/j/*` on `app.slatebox.com`. Other web pages stay in your browser.
+
+1. Tap a shared slate or presentation in a message with the app closed, then try another while it is open.
+   A signed-out viewer can sign in and continue to the requested slate, or tap **Open in browser** to use
+   web access. Native viewing requires an account with access. Links to a note or embed open the whole slate.
+2. If you're using a different server, confirm the switch before opening a Cloud slate. Self-hosted
+   servers can use `com.slatebox.viewer://open?server=…&slate=…` with a URL-encoded HTTPS origin.
+3. Try a live room link or QR code. The join screen opens without sign-in.
+
+For Android, install the signed APK on a test device. Check that the device shows `app.slatebox.com: verified`
+before testing. An explicit package argument to `am start` would bypass the normal link choice.
+
+```sh
+adb shell pm get-app-links com.slatebox.viewer
+adb shell am start -W -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d https://app.slatebox.com/canvas/Example
+```
+
+Cloud lists the certificate used for local release builds. Debug builds have a different certificate.
+Before testing Play-distributed builds, check that the Play App Signing SHA-256 fingerprint is also in
+`settings.mobile.android.sha256`. For iOS the associated ID is `QMC657KC26.com.slatebox.viewer`.
+Test with an installed signed build by tapping a link in Messages or Notes.
 
 **Push setup.** iOS room notifications need the EAS project's Apple push key (`eas credentials -p ios`, Push
 Notifications: set up once by the account owner). Android needs Firebase Cloud Messaging: the project's
@@ -208,9 +229,6 @@ account key in EAS. A build without the Firebase file leaves notifications out o
 
 ## Not yet
 
-- **Universal links** are on in the app (`applinks:app.slatebox.com`); they open it once the server's
-  `settings.mobile.ios.appIds` is `["QMC657KC26.com.slatebox.viewer"]` and its `APP_LINK_ROUTES` include `/j/*`.
-  Until then, links open in Safari or on the app scheme (`com.slatebox.viewer://open?server=…&slate=…`).
 - **Native passkeys** (beyond the system browser), and testing on a physical Android phone.
 
 ## License

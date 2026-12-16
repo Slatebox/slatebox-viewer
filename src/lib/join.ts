@@ -54,7 +54,13 @@ export function parseJoinLink(raw: string, scheme: string): JoinLink | null {
   if (url.protocol !== 'https:' || url.username || url.password) return null
   const parts = url.pathname.split('/').filter(Boolean)
   if (parts.length !== 2 || parts[0] !== 'j') return null
-  const code = normalizeRoomCode(decodeURIComponent(parts[1]))
+  let code: string | null
+  try {
+    code = normalizeRoomCode(decodeURIComponent(parts[1]))
+  } catch {
+    // A damaged percent escape in a QR code should behave like any unreadable code.
+    return null
+  }
   if (!code) return null
   const link: JoinLink = { origin: url.origin, code }
   const secret = secretFrom(url.hash)

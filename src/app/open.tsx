@@ -3,18 +3,20 @@
 // <scheme>://open?server=…&join=CODE is a room's join link: it goes to j/[code] (Join by phone needs no sign-in).
 import { Redirect, router, useLocalSearchParams } from 'expo-router'
 import { useState } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
 import identity from '../../identity'
 import { parseJoinLink } from '@/lib/join'
-import { parseSlateLink } from '@/lib/links'
+import { parseSlateLink, signInRoute, slateRoute } from '@/lib/links'
 import { useSession } from '@/ui/session'
 import { useTheme } from '@/ui/theme'
 
 export default function OpenLink() {
   const params = useLocalSearchParams<{ server?: string; slate?: string; present?: string; join?: string }>()
-  const { server, chooseServer, session } = useSession()
+  const { server, chooseServer, session, ready } = useSession()
   const t = useTheme()
   const [error, setError] = useState<string | null>(null)
+  const [switching, setSwitching] = useState(false)
+  if (!ready) return <ActivityIndicator />
   if (params.join) {
     const join = parseJoinLink(`${identity.scheme}://open?server=${encodeURIComponent(params.server ?? server.origin)}&join=${encodeURIComponent(params.join)}`, identity.scheme)
     return join ? <Redirect href={{ pathname: '/j/[code]', params: { code: join.code, server: join.origin } }} /> : <Redirect href="/join" />
@@ -24,8 +26,9 @@ export default function OpenLink() {
     identity.scheme
   )
   if (!link) return <Redirect href="/" />
-  const target = { pathname: '/slate/[shareId]' as const, params: { shareId: link.shareId, present: link.present ? '1' : '' } }
-  if (link.origin === server.origin) return session ? <Redirect href={target} /> : <Redirect href="/welcome" />
+  if (link.origin === server.origin) {
+    return <Redirect href={session?.origin === link.origin ? slateRoute(link) : signInRoute(link)} />
+  }
   const host = new URL(link.origin).host
   return (
     <View style={[s.wrap, { backgroundColor: t.bg }]}>
@@ -33,11 +36,14 @@ export default function OpenLink() {
       <Text style={{ color: t.muted, fontSize: 16, textAlign: 'center' }}>You’re using {server.label}. Switch to {host} to open it? You may need to sign in there.</Text>
       <Pressable
         testID="switch-and-open"
+        disabled={switching}
         onPress={async () => {
+          setSwitching(true)
           try {
+            // Re-evaluate the target above once the new server and its account are restored.
             await chooseServer(link.origin)
-            router.replace(target)
           } catch (e) {
+            setSwitching(false)
             setError((e as Error).message)
           }
         }}
