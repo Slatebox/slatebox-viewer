@@ -2,6 +2,8 @@
 Thanks for contributing! A few things that help this land quickly (CONTRIBUTING.md has more):
 - Rebase on main rather than merging main in.
 - Security fixes go through a private advisory first (SECURITY.md), not a public pull request.
+- A maintainer takes a first look, usually within a week. CI on a first pull request runs once a
+  maintainer approves it.
 -->
 
 ## What and why

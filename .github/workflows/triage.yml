@@ -1,14 +1,17 @@
 # Labels pull requests by the paths they change (.github/labeler.yml) and welcomes people
-# opening their first issue or pull request here.
+# opening their first issue here.
 #
-# `pull_request_target` runs with this repository's token so it can label pull requests from
-# forks. It is safe here because nothing from the pull request is checked out or run: the
-# labeler reads its configuration from the base branch through the API, and the greeting
-# only posts a comment.
+# It runs on pull_request, not pull_request_target: GitHub refuses pull_request_target in public
+# repositories unless a policy allows it, and every run failed at startup. On pull_request a
+# fork's token can only read, so labels are set for branches in this repository; a maintainer
+# labels a fork's pull request by hand. What we tell people with a first pull request stands in
+# .github/PULL_REQUEST_TEMPLATE.md, which every pull request opens with.
+# Nothing here checks out or runs a pull request's code: actions/labeler reads .github/labeler.yml
+# and the list of changed files through the API.
 name: Triage
 
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened]
   issues:
     types: [opened]
@@ -19,7 +22,7 @@ permissions:
 jobs:
   label:
     name: Label by path
-    if: github.event_name == 'pull_request_target'
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -29,15 +32,12 @@ jobs:
 
   welcome:
     name: Welcome first-time contributors
-    if: github.event.action == 'opened'
+    if: github.event_name == 'issues'
     runs-on: ubuntu-24.04
     permissions:
       issues: write
-      pull-requests: write
     steps:
       - uses: actions/first-interaction@1c4688942c71f71d4f5502a26ea67c331730fa4d  # v3.1.0
         with:
           issue_message: |
             Thanks for opening your first issue here. A maintainer will take a look, usually within a week. If it's a question, [Slatebox support](https://support.slatebox.com) may get you an answer sooner.
-          pr_message: |
-            Thanks for your first pull request to the Slatebox mobile app. A maintainer will review it, usually within a week. [CONTRIBUTING.md](https://github.com/Slatebox/slatebox-viewer/blob/main/CONTRIBUTING.md) explains how a change lands, and CI below runs the typecheck and unit tests.
